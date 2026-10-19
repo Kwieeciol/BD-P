@@ -1,10 +1,7 @@
-from fastapi import APIRouter
 from pydantic import BaseModel
+from fastapi import APIRouter, Request
 
-router = APIRouter(
-    prefix="/auth",
-    tags=["auth"]
-)
+router = APIRouter(prefix='/auth', tags=['auth'])
 
 
 class RegisterPayload(BaseModel):
@@ -13,6 +10,6 @@ class RegisterPayload(BaseModel):
     display_name: str
 
 
-@router.post("/register")
-def register(payload: RegisterPayload):
+@router.post('/register')
+def register(payload: RegisterPayload, request: Request):
     return payload
