@@ -1,0 +1,46 @@
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+    -   id: check-yaml
+    -   id: pretty-format-json
+        args: [ --indent=4, --no-sort-keys, --autofix ]
+    -   id: check-json
+    -   id: check-toml
+    -   id: trailing-whitespace
+    -   id: requirements-txt-fixer
+    -   id: end-of-file-fixer
+    -   id: detect-private-key
+    -   id: check-merge-conflict
+    -   id: double-quote-string-fixer
+    -   id: debug-statements
+    -   id: check-ast
+-   repo: https://github.com/pre-commit/mirrors-mypy
+    rev: v1.18.2
+    hooks:
+    -   id: mypy
+-   repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.14.4
+    hooks:
+    -   id: ruff
+        args: [ --fix ]
+    -   id: ruff-format
+        types_or: [ python, pyi ]
+-   repo: https://github.com/asottile/pyupgrade
+    rev: v3.21.1
+    hooks:
+    -   id: pyupgrade
+-   repo: https://github.com/sqlfluff/sqlfluff
+    rev: 4.0.0a1
+    hooks:
+      - id: sqlfluff-fix
+        files: \.(sql)$
+        args: ['--dialect', 'postgres', '--exclude-rules', 'RF04,RF06,L016']
+      - id: sqlfluff-lint
+        files: \.(sql)$
+        args: ['--dialect', 'postgres', '--exclude-rules', 'RF04,RF06,L016']
+-   repo: https://github.com/PyCQA/bandit
+    rev: '1.8.6'
+    hooks:
+    - id: bandit
+      args: ['--exclude', 'tests']
