@@ -26,7 +26,7 @@ deps = [
 dev = [
     'devtools==0.12.2',
     'pre-commit==4.7.0',
-    {include-group = 'link'},
+    {include-group = 'lint'},
     {include-group = 'type-check'},
     {include-group = 'deps'},
 ]
