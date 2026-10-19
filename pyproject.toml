@@ -21,7 +21,8 @@ deps = [
     'asyncpg-stubs==0.32.0',
     'pydantic==2.14.1',
     'python-dotenv==1.2.4',
-    'pwdlib[argon2]'
+    'pwdlib[argon2]',
+    'pyjwt==2.15.1'
 ]
 dev = [
     'devtools==0.12.2',

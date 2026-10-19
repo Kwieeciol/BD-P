@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import cast
+from typing import cast, Literal
 
 import asyncpg
 from utils import get_conn
@@ -8,6 +8,8 @@ from security import hash_password
 from errors import ApiError, ERROR_RESPONSES
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel, EmailStr, Field
+from security import verify_password, create_access_token, EXPIRES_MINUTES
+
 
 router = APIRouter(prefix='/auth', tags=['auth'])
 
@@ -65,8 +67,9 @@ async def register(
                 payload.display_name,
             )
             await conn.execute(
-                'INSERT INTO user_profiles (user_id) VALUES ($1);', user['id']
-            )  # type: ignore
+                'INSERT INTO user_profiles (user_id) VALUES ($1);',
+                user['id'],  # type: ignore
+            )
     except asyncpg.UniqueViolationError as e:
         code, message, field = UNIQUE_ERRORS.get(
             cast(str, e.constraint_name),
@@ -77,3 +80,51 @@ async def register(
         )
 
     return {**dict(user), 'role': 'user'}  # type: ignore
+
+
+class LoginPayload(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class LoginUser(BaseModel):
+    id: int
+    display_name: str
+    role: Literal['admin', 'user', 'owner']
+
+
+class LoginOut(BaseModel):
+    access_token: str
+    token_type: Literal['bearer']
+    expires_in: int
+    user: LoginUser
+
+
+@router.post('/login', response_model=LoginOut)
+async def login(payload: LoginPayload, conn: asyncpg.Connection = Depends(get_conn)):
+    user = await conn.fetchrow(
+        (
+            'SELECT u.id, u.display_name, u.password_hash, u.is_active, r.name as role '
+            'FROM users u JOIN roles r ON r.id = u.role_id '
+            'WHERE u.email = $1;'
+        ),
+        payload.email,
+    )
+
+    if user is None:
+        raise ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
+    if not verify_password(payload.password, user['password_hash'] if user else None):
+        raise ApiError(401, 'INVALID_CREDENTIALS', 'Email or password is incorrect.')
+    if not user['is_active']:
+        raise ApiError(403, 'ACCOUNT_INACTIVE', 'This account has been deactivated.')
+
+    return {
+        'access_token': create_access_token(user['id'], user['role']),
+        'token_type': 'bearer',
+        'expires_in': EXPIRES_MINUTES * 60,
+        'user': {
+            'id': user['id'],
+            'display_name': user['display_name'],
+            'role': user['role'],
+        },
+    }
