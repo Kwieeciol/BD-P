@@ -25,7 +25,7 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-app = FastAPI(responses=ERROR_RESPONSES, lifespan=lifespan)  # type: ignore[arg-type]
+app = FastAPI(lifespan=lifespan)  # type: ignore[arg-type]
 for router in routers:
     app.include_router(router)
 register_error_handlers(app)
