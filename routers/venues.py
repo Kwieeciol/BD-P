@@ -49,8 +49,8 @@ async def get_venues(
                     'city', json_build_object(
                         'id', c.id, 'name', c.name
                     ),
-                    'kebab_index', vs.kebab_index,
-                    'review_count', vs.review_count,
+                    'kebab_index', COALESCE(vs.kebab_index, 0),
+                    'review_count', COALESCE(vs.review_count, 0),
                     'has_enough_reviews', review_count >= 5
                 )), '[]'::json),
                 'page', $3::int,
