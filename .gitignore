@@ -1,3 +1,5 @@
 .env
 yoyo.ini
 *__pycache__*
+.venv
+*cache
