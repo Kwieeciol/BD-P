@@ -5,11 +5,11 @@ import json
 import asyncpg
 from utils import get_conn
 from textwrap import dedent
-from errors import ApiError
 from datetime import datetime
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, EmailStr
+from errors import ApiError, ERROR_RESPONSES
 from security import get_current_user, TokenUser
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 
 router = APIRouter(prefix='/users', tags=['users'])
@@ -48,7 +48,7 @@ class MeOut(BaseModel):
     badges: list[BadgeOut]
 
 
-@router.get('/me', response_model=MeOut)
+@router.get('/me', response_model=MeOut, responses={404: ERROR_RESPONSES[404]})
 async def me(
     conn: asyncpg.Connection = Depends(get_conn),
     user: TokenUser = Depends(get_current_user),
@@ -95,3 +95,106 @@ async def me(
     if response is None:
         raise ApiError(404, 'NOT_FOUND', 'User not found.')
     return json.loads(response)
+
+
+class ProfilePatch(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    home_city_id: int | None = Field(default=None, ge=1)
+    avatar_url: str | None = Field(default=None, max_length=500, pattern=r'^https?://')
+    bio: str | None = Field(default=None, max_length=500)
+
+    @field_validator('bio', 'avatar_url')
+    @classmethod
+    def empty_to_none(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+class ProfileUpdateOut(ProfileOut):
+    updated_at: datetime
+
+
+PROFILE_COLUMNS = ('home_city_id', 'avatar_url', 'bio')
+
+
+@router.patch(
+    '/me/profile',
+    response_model=ProfileUpdateOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        422: ERROR_RESPONSES[422],
+        404: ERROR_RESPONSES[404],
+    },
+)
+async def update_profile(
+    payload: ProfilePatch,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    changes = payload.model_dump(exclude_unset=True)
+    if not changes:
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'Provide at least one field to update.',
+            [{'field': 'body', 'message': 'No fields to update.'}],
+        )
+
+    city_id = changes.get('home_city_id')
+    if city_id is not None:
+        city_exists = await conn.fetchval(
+            'SELECT EXISTS (SELECT 1 FROM cities WHERE id = $1 AND is_active);', city_id
+        )
+        if not city_exists:
+            raise ApiError(
+                422,
+                'VALIDATION_ERROR',
+                'Request body is invalid.',
+                [
+                    {
+                        'field': 'home_city_id',
+                        'message': f'City {city_id} does not exist.',
+                    }
+                ],
+            )
+
+    UPDATE_PROFILE_QUERY = """
+        WITH upd AS (
+            INSERT INTO user_profiles (user_id, home_city_id, avatar_url, bio)
+            VALUES ($1, $2, $3, $4)
+            ON CONFLICT (user_id) DO UPDATE SET
+                home_city_id = CASE WHEN $5 THEN EXCLUDED.home_city_id ELSE user_profiles.home_city_id END,
+                avatar_url = CASE WHEN $6 THEN EXCLUDED.avatar_url ELSE user_profiles.avatar_url END,
+                bio = CASE WHEN $7 THEN EXCLUDED.bio ELSE user_profiles.bio END,
+                updated_at = NOW()
+            RETURNING home_city_id, avatar_url, bio, updated_at
+        )
+        SELECT upd.*, c.name AS city_name
+        FROM upd
+        LEFT JOIN cities c ON c.id = upd.home_city_id;
+    """
+
+    row = await conn.fetchrow(
+        UPDATE_PROFILE_QUERY,
+        user['id'],
+        changes.get('home_city_id'),
+        changes.get('avatar_url'),
+        changes.get('bio'),
+        'home_city_id' in changes,
+        'avatar_url' in changes,
+        'bio' in changes,
+    )
+
+    if row is None:
+        raise ApiError(404, 'NOT_FOUND', 'User not found.')
+    return {
+        'home_city': {'id': row['home_city_id'], 'name': row['city_name']}
+        if row['home_city_id']
+        else None,
+        'avatar_url': row['avatar_url'],
+        'bio': row['bio'],
+        'updated_at': row['updated_at'],
+    }
