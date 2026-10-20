@@ -81,6 +81,15 @@ async def get_current_user(
     return cast(TokenUser, dict(user))
 
 
+async def get_optional_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    conn: asyncpg.Connection = Depends(get_conn),
+):
+    if creds is None:
+        return None  # gość: brak nagłówka Authorization
+    return await get_current_user(creds, conn)
+
+
 def require_role(*roles: str):
     async def checker(user=Depends(get_current_user)):
         if user['role'] not in roles:

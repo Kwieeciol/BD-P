@@ -4,13 +4,16 @@ from typing import Annotated, Literal
 import json
 import asyncpg
 from textwrap import dedent
-from pydantic import BaseModel
-from errors import ERROR_RESPONSES
-from datetime import datetime, timezone
-from fastapi import APIRouter, Query, Depends
+from zoneinfo import ZoneInfo
+from datetime import datetime
+from pydantic import BaseModel, Field
+from errors import ERROR_RESPONSES, ApiError
 from utils import get_conn, PaginationResponse
+from security import get_optional_user, TokenUser
+from fastapi import APIRouter, Query, Depends, Path
 
 router = APIRouter(prefix='/venues', tags=['venues'])
+WARSAW_TIMEZONE = ZoneInfo('Europe/Warsaw')
 
 
 class _VenueCity(BaseModel):
@@ -114,9 +117,9 @@ async def open_now(
     conn: asyncpg.Connection = Depends(get_conn),
 ):
     if at is None:
-        at = datetime.now(timezone.utc)
+        at = datetime.now(WARSAW_TIMEZONE)
     elif at.tzinfo is None:
-        at = at.replace(tzinfo=timezone.utc)
+        at = at.replace(tzinfo=WARSAW_TIMEZONE)
     query = dedent("""
         WITH candidates AS (
             SELECT v.id, v.name, v.address, v.latitude, v.longitude,
@@ -159,4 +162,115 @@ async def open_now(
     """)
 
     data = await conn.fetchval(query, lat, lng, radius_km, sort, at, page, page_size)
+    return json.loads(data)
+
+
+class CityOut(BaseModel):
+    id: int
+    name: str
+
+
+class CategoryAveragesOut(BaseModel):
+    sauce: float | None = None
+    meat: float | None = None
+    portion: float | None = None
+    cleanliness: float | None = None
+    survival: float | None = None
+
+
+class OpeningHoursOut(BaseModel):
+    day_of_week: int = Field(ge=0, le=6, description='0 = niedziela, 6 = sobota')
+    open_time: str = Field(examples=['11:00'])
+    close_time: str = Field(examples=['04:00'])
+
+
+class MenuItemOut(BaseModel):
+    id: int
+    name: str
+    price: str = Field(examples=['24.00'])
+
+
+class VenueDetailsOut(BaseModel):
+    id: int
+    name: str
+    address: str
+    city: CityOut
+    latitude: float
+    longitude: float
+    kebab_index: int | None = None
+    review_count: int
+    has_enough_reviews: bool
+    category_averages: CategoryAveragesOut
+    is_open_now: bool
+    opening_hours: list[OpeningHoursOut]
+    menu: list[MenuItemOut]
+    can_edit: bool
+
+
+@router.get(
+    '/{venue_id}', response_model=VenueDetailsOut, responses={404: ERROR_RESPONSES[404]}
+)
+async def get_venue(
+    venue_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser | None = Depends(get_optional_user),
+):
+    query = dedent("""
+        SELECT json_build_object(
+            'id',        v.id,
+            'name',      v.name,
+            'address',   v.address,
+            'city',      json_build_object('id', c.id, 'name', c.name),
+            'latitude',  v.latitude,
+            'longitude', v.longitude,
+            'kebab_index', CASE WHEN s.review_count >= 5 THEN s.kebab_index END,
+            'review_count', s.review_count,
+            'has_enough_reviews', s.review_count >= 5,
+            'category_averages', (
+                SELECT json_build_object(
+                    'sauce', ROUND(AVG(rs.score) FILTER (WHERE rc.name = 'sos'), 1),
+                    'meat', ROUND(AVG(rs.score) FILTER (WHERE rc.name = 'mięso'), 1),
+                    'portion', ROUND(AVG(rs.score) FILTER (WHERE rc.name = 'porcja'), 1),
+                    'cleanliness', ROUND(AVG(rs.score) FILTER (WHERE rc.name = 'czystość'), 1),
+                    'survival', ROUND(AVG(rs.score) FILTER (WHERE rc.name = 'przeżywalność'), 1)
+                )
+                FROM reviews r
+                JOIN review_scores rs ON rs.review_id = r.id
+                JOIN rating_categories rc ON rc.id = rs.category_id
+                WHERE r.venue_id = v.id AND r.status = 'visible' AND r.is_active
+            ),
+            'is_open_now', EXISTS (SELECT 1 FROM venues_open_at($2::timestamptz) o WHERE o.venue_id = v.id),
+            'opening_hours', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'day_of_week', oh.day_of_week,
+                    'open_time', to_char(oh.open_time, 'HH24:MI'),
+                    'close_time', to_char(oh.close_time, 'HH24:MI')
+                ) ORDER BY oh.day_of_week)
+                FROM opening_hours oh
+                WHERE oh.venue_id = v.id AND oh.is_active
+            ), '[]'::json),
+            'menu', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'id', m.id, 'name', m.name, 'price', m.price::text
+                ) ORDER BY m.id)
+                FROM menu_items m
+                WHERE m.venue_id = v.id AND m.is_active
+            ), '[]'::json),
+            'can_edit', $3::int IS NOT NULL AND (
+                EXISTS (SELECT 1 FROM users u JOIN roles ro ON ro.id = u.role_id
+                        WHERE u.id = $3::int AND ro.name = 'admin')
+                OR EXISTS (SELECT 1 FROM venue_owners vo
+                        WHERE vo.user_id = $3::int AND vo.venue_id = v.id AND vo.is_active)
+            )
+        )
+        FROM venues v
+        JOIN cities c ON c.id = v.city_id
+        JOIN v_venue_scores s ON s.venue_id = v.id
+        WHERE v.id = $1::int AND v.is_active;
+    """)
+    data = await conn.fetchval(
+        query, venue_id, datetime.now(WARSAW_TIMEZONE), user['id'] if user else None
+    )
+    if data is None:
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
     return json.loads(data)
