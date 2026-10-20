@@ -4,12 +4,13 @@ from typing import Annotated
 import os
 import json
 import asyncpg
-from utils import get_conn
 from routers import routers
 from textwrap import dedent
+from pydantic import BaseModel
 from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, Depends
+from utils import get_conn, PaginationResponse
 from errors import register_error_handlers, ERROR_RESPONSES
 
 load_dotenv()
@@ -30,7 +31,18 @@ for router in routers:
 register_error_handlers(app)
 
 
-@app.get('/cities')
+class _City(BaseModel):
+    id: int
+    name: str
+    voivodeship: str
+    count: int
+
+
+class CitiesOut(PaginationResponse):
+    items: list[_City]
+
+
+@app.get('/cities', responses={422: ERROR_RESPONSES[422]}, response_model=CitiesOut)
 async def get_cities(
     q: Annotated[str | None, Query(min_length=1, max_length=100)] = None,
     page: int = 1,
@@ -44,8 +56,8 @@ async def get_cities(
             json_agg(json_build_object('id', t.id, 'name', t.name, 'voivodeship', t.voivodeship, 'count', t.count)
             ORDER BY t.name, t.id), '[]'::json
         ),
-        'page', 1,
-        'page_size', 10,
+        'page', $4::int,
+        'page_size', $2::int,
         'total', (
             SELECT COUNT(*) FROM cities c WHERE c.is_active AND ($1::text IS NULL OR c.name ILIKE '%' || $1 || '%')
         )
@@ -58,5 +70,5 @@ async def get_cities(
     ) t;
     """)
 
-    data = await conn.fetchval(query, q, page_size, offset)
+    data = await conn.fetchval(query, q, page_size, offset, page)
     return json.loads(data)
