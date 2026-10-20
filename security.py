@@ -1,4 +1,5 @@
 from __future__ import annotations
+from typing import TypedDict, cast
 
 import os
 import jwt
@@ -43,10 +44,17 @@ def create_access_token(user_id: int, role: str) -> str:
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
+class TokenUser(TypedDict):
+    id: int
+    role: str
+    display_name: str
+    is_active: bool
+
+
 async def get_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     conn: asyncpg.Connection = Depends(get_conn),
-) -> asyncpg.Record:
+) -> TokenUser:
     if creds is None:
         raise ApiError(401, 'UNAUTHORIZED', 'Missing access token.')
 
@@ -70,7 +78,7 @@ async def get_current_user(
         raise ApiError(401, 'UNAUTHORIZED', 'User no longer exists.')
     if not user['is_active']:
         raise ApiError(403, 'ACCOUNT_INACTIVE', 'This account has been deactivated.')
-    return user
+    return cast(TokenUser, dict(user))
 
 
 def require_role(*roles: str):

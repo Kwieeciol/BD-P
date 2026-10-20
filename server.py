@@ -2,7 +2,7 @@ import os
 import asyncpg
 from fastapi import FastAPI
 from dotenv import load_dotenv
-from routers import auth_router
+from routers import routers
 from contextlib import asynccontextmanager
 from errors import register_error_handlers, ERROR_RESPONSES
 
@@ -19,5 +19,6 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(responses=ERROR_RESPONSES, lifespan=lifespan)  # type: ignore[arg-type]
-app.include_router(auth_router)
+for router in routers:
+    app.include_router(router)
 register_error_handlers(app)
