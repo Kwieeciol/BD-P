@@ -274,3 +274,97 @@ async def get_venue(
     if data is None:
         raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
     return json.loads(data)
+
+
+class _ReviewAuthorOut(BaseModel):
+    id: int
+    display_name: str
+
+
+class _ReviewScoresOut(BaseModel):
+    sauce: int
+    meat: int
+    portion: int
+    cleanliness: int
+    survival: int
+
+
+class _ReviewOut(BaseModel):
+    id: int
+    author: _ReviewAuthorOut
+    comment: str | None = None
+    scores: _ReviewScoresOut
+    average: float
+    created_at: datetime
+
+
+class ReviewListOut(PaginationResponse):
+    items: list[_ReviewOut]
+
+
+@router.get(
+    '/{venue_id}/reviews',
+    response_model=ReviewListOut,
+    responses={404: ERROR_RESPONSES[404], 422: ERROR_RESPONSES[422]},
+)
+async def get_venue_reviews(
+    venue_id: Annotated[int, Path(ge=1)],
+    page: int = 1,
+    page_size: int = 20,
+    sort: Literal['newest', 'highest', 'lowest'] = 'newest',
+    conn: asyncpg.Connection = Depends(get_conn),
+):
+    query = dedent("""
+        WITH venue_reviews AS (
+            SELECT r.id, r.comment, r.created_at,
+                u.id AS author_id, u.display_name,
+                MAX(rs.score) FILTER (WHERE rc.name = 'sos')           AS sauce,
+                MAX(rs.score) FILTER (WHERE rc.name = 'mięso')         AS meat,
+                MAX(rs.score) FILTER (WHERE rc.name = 'porcja')        AS portion,
+                MAX(rs.score) FILTER (WHERE rc.name = 'czystość')      AS cleanliness,
+                MAX(rs.score) FILTER (WHERE rc.name = 'przeżywalność') AS survival,
+                ROUND(AVG(rs.score), 1) AS average
+            FROM reviews r
+            JOIN users u ON u.id = r.user_id
+            JOIN review_scores rs ON rs.review_id = r.id
+            JOIN rating_categories rc ON rc.id = rs.category_id
+            WHERE r.venue_id = $1::int AND r.status = 'visible' AND r.is_active
+            GROUP BY r.id, u.id
+        ),
+        ordered AS (
+            SELECT *,
+                ROW_NUMBER() OVER (
+                    ORDER BY CASE WHEN $4::text = 'highest' THEN average END DESC NULLS LAST,
+                                CASE WHEN $4::text = 'lowest'  THEN average END ASC  NULLS LAST,
+                                created_at DESC, id DESC
+                ) AS pos
+            FROM venue_reviews
+        )
+        SELECT json_build_object(
+            'items', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'id', o.id,
+                    'author', json_build_object('id', o.author_id, 'display_name', o.display_name),
+                    'comment', o.comment,
+                    'scores', json_build_object(
+                        'sauce', o.sauce, 'meat', o.meat, 'portion', o.portion,
+                        'cleanliness', o.cleanliness, 'survival', o.survival
+                    ),
+                    'average', o.average,
+                    'created_at', o.created_at
+                ) ORDER BY o.pos)
+                FROM ordered o
+                WHERE o.pos > ($2::int - 1) * $3::int AND o.pos <= $2::int * $3::int
+            ), '[]'::json),
+            'page', $2::int,
+            'page_size', $3::int,
+            'total', (SELECT count(*) FROM ordered)
+        )
+        FROM venues v
+        WHERE v.id = $1::int AND v.is_active;
+    """)
+
+    data = await conn.fetchval(query, venue_id, page, page_size, sort)
+    if data is None:
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    return json.loads(data)
