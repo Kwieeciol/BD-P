@@ -6,11 +6,11 @@ import asyncpg
 from textwrap import dedent
 from zoneinfo import ZoneInfo
 from datetime import datetime
-from pydantic import BaseModel, Field
 from errors import ERROR_RESPONSES, ApiError
 from utils import get_conn, PaginationResponse
-from security import get_optional_user, TokenUser
 from fastapi import APIRouter, Query, Depends, Path
+from pydantic import BaseModel, Field, field_validator
+from security import get_optional_user, TokenUser, get_current_user
 
 router = APIRouter(prefix='/venues', tags=['venues'])
 WARSAW_TIMEZONE = ZoneInfo('Europe/Warsaw')
@@ -367,4 +367,171 @@ async def get_venue_reviews(
     data = await conn.fetchval(query, venue_id, page, page_size, sort)
     if data is None:
         raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    return json.loads(data)
+
+
+class ScoresIn(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    sauce: int = Field(ge=1, le=5)
+    meat: int = Field(ge=1, le=5)
+    portion: int = Field(ge=1, le=5)
+    cleanliness: int = Field(ge=1, le=5)
+    survival: int = Field(ge=1, le=5)
+
+
+class ReviewCreate(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    comment: str | None = Field(default=None, max_length=1000)
+    scores: ScoresIn
+
+    @field_validator('comment')
+    @classmethod
+    def empty_to_none(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        return v or None
+
+
+class _AuthorOut(BaseModel):
+    id: int
+    display_name: str
+
+
+class _ReviewCreateOut(BaseModel):
+    id: int
+    venue_id: int
+    author: _AuthorOut
+    comment: str | None
+    scores: ScoresIn
+    average: float | int
+    status: str
+    created_at: datetime
+
+
+class _VenueScoreOut(BaseModel):
+    kebab_index: int | None
+    review_count: int
+    has_enough_reviews: bool
+    reviews_missing: int
+
+
+class _BadgeOut(BaseModel):
+    id: int
+    name: str
+    description: str
+
+
+class CreateReviewOut(BaseModel):
+    review: _ReviewCreateOut
+    venue_score: _VenueScoreOut
+    new_badges: list[_BadgeOut]
+
+
+@router.post(
+    '/{venue_id}/reviews',
+    response_model=CreateReviewOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        409: ERROR_RESPONSES[409],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def create_review(
+    payload: ReviewCreate,
+    venue_id: int,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    p_query = 'CALL sp_add_review($1::int, $2::int, $3::text, $4::int[]);'
+    scores = [
+        payload.scores.sauce,
+        payload.scores.meat,
+        payload.scores.portion,
+        payload.scores.cleanliness,
+        payload.scores.survival,
+    ]
+    s_query = dedent("""
+        SELECT json_build_object(
+            'review', json_build_object(
+                'id',        r.id,
+                'venue_id',  r.venue_id,
+                'author',    json_build_object('id', u.id, 'display_name', u.display_name),
+                'comment',   r.comment,
+                'scores',    sc.scores,
+                'average',   sc.average,
+                'status',    r.status,
+                'created_at', r.created_at
+            ),
+            'venue_score', json_build_object(
+                'kebab_index',        CASE WHEN s.review_count >= 5 THEN s.kebab_index ELSE 0 END,
+                'review_count',       s.review_count,
+                'has_enough_reviews', s.review_count >= 5,
+                'reviews_missing',    GREATEST(5 - s.review_count, 0)
+            ),
+            'new_badges', COALESCE((
+                SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'description', b.description)
+                                ORDER BY b.required_reviews)
+                FROM badges b
+                WHERE b.id = ANY($2::int[])
+            ), '[]'::json)
+        )
+        FROM reviews r
+        JOIN users u ON u.id = r.user_id
+        JOIN v_venue_scores s ON s.venue_id = r.venue_id
+        CROSS JOIN LATERAL (
+            SELECT json_build_object(
+                    'sauce',       MAX(rs.score) FILTER (WHERE rc.name = 'sos'),
+                    'meat',        MAX(rs.score) FILTER (WHERE rc.name = 'mięso'),
+                    'portion',     MAX(rs.score) FILTER (WHERE rc.name = 'porcja'),
+                    'cleanliness', MAX(rs.score) FILTER (WHERE rc.name = 'czystość'),
+                    'survival',    MAX(rs.score) FILTER (WHERE rc.name = 'przeżywalność')
+                ) AS scores,
+                ROUND(AVG(rs.score), 1) AS average
+            FROM review_scores rs
+            JOIN rating_categories rc ON rc.id = rs.category_id
+            WHERE rs.review_id = r.id
+        ) sc
+        WHERE r.id = $1::int;
+    """)
+    check_query = dedent("""
+        SELECT v.is_active,
+               EXISTS (
+                   SELECT 1 FROM venue_owners vo
+                   WHERE vo.venue_id = v.id AND vo.user_id = $2::int AND vo.is_active
+               ) AS is_owner
+        FROM venues v
+        WHERE v.id = $1::int;
+    """)
+
+    async with conn.transaction():
+        venue = await conn.fetchrow(check_query, venue_id, user['id'])
+        if venue is None or not venue['is_active']:
+            raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+        if venue['is_owner']:
+            raise ApiError(403, 'FORBIDDEN', 'Owners cannot review their own venue.')
+
+        try:
+            r = await conn.fetchrow(
+                p_query, user['id'], venue_id, payload.comment, scores
+            )
+        except asyncpg.UniqueViolationError as e:
+            raise ApiError(
+                409,
+                'REVIEW_EXISTS',
+                'You have already reviewed this venue.',
+                [{'field': 'venue_id', 'message': 'One review per venue.'}],
+            ) from e
+
+        if r is None:  # never gonna happen
+            raise ApiError(404, 'NOT_FOUND', 'Review not found.')
+
+        data = await conn.fetchval(s_query, r['p_review_id'], r['p_new_badges'])
+
+    if data is None:
+        raise ApiError(404, 'NOT_FOUND', 'Review not found.')
     return json.loads(data)
