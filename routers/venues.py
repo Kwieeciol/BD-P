@@ -3,6 +3,7 @@ from typing import Annotated, Literal
 
 import json
 import asyncpg
+from decimal import Decimal
 from textwrap import dedent
 from zoneinfo import ZoneInfo
 from datetime import datetime, time
@@ -630,6 +631,59 @@ async def set_opening_hours(
         [d.day_of_week for d in payload.days],
         [d.open_time for d in payload.days],
         [d.close_time for d in payload.days],
+    )
+
+    if result is None or result['status'] == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    if result['status'] == 'forbidden':
+        raise ApiError(403, 'FORBIDDEN', f'You are not an owner of venue {venue_id}.')
+    return json.loads(result['data'])
+
+
+class MenuItemCreate(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    name: str = Field(min_length=2, max_length=150, examples=['Kebab talerz XXL'])
+    price: Decimal = Field(gt=0, max_digits=6, decimal_places=2, examples=['38.50'])
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def strip_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+class MenuCreateItemOut(BaseModel):
+    id: int
+    venue_id: int
+    name: str
+    price: str = Field(examples=['38.50'])
+    created_at: datetime
+    updated_at: datetime
+
+
+@router.post(
+    '/{venue_id}/menu-items',
+    status_code=201,
+    response_model=MenuCreateItemOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def add_menu_items(
+    payload: MenuItemCreate,
+    venue_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM add_menu_item($1::int, $2::int, $3::text, $4::numeric);',
+        venue_id,
+        user['id'],
+        payload.name,
+        payload.price,
     )
 
     if result is None or result['status'] == 'not_found':
