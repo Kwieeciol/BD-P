@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS delete_review(INT, INT);
