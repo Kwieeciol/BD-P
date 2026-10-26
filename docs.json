@@ -1,0 +1,137 @@
+{
+    "title": "Kebab Index API",
+    "summary": "Multi-criteria ratings and rankings of kebab venues.",
+    "version": "1.0.0",
+    "description": "**Kebab Index** rates kebab venues in five categories (sauce, meat, portion,\ncleanliness and \"survival\", i.e. how you feel the next day) and turns the ratings\ninto a single **0\u2013100 score** and city rankings.\n\n## Authentication\n\n1. Register with `POST /auth/register` or log in with `POST /auth/login`.\n2. Copy `access_token` from the response.\n3. Click **Authorize** (top right) and paste the token. It is valid for 60 minutes.\n\n| Role | Can |\n| --- | --- |\n| guest | browse venues, rankings, reviews |\n| user | + write and delete own reviews, report reviews, edit own profile |\n| owner | + edit opening hours and menu of **their own** venues |\n| admin | + moderate reports, manage users, venues and owners |\n\n## Conventions\n\n- **Kebab Index**: `(average score \u2212 1) / 4 \u00d7 100`, shown only for venues with\n  **at least 5 reviews**. Others have `has_enough_reviews: false`.\n- **Pagination**: `page` (from 1) and `page_size` (max 100). Lists return\n  `items`, `page`, `page_size` and `total`.\n- **Errors** always have the same shape:\n  `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": [{\"field\": \"...\", \"message\": \"...\"}]}}`.\n- **Nothing is physically deleted**: `DELETE` sets `is_active = false`.\n- Opening hours use Polish local time; `day_of_week` is `0` = Sunday \u2026 `6` = Saturday.\n",
+    "openapi_tags": [
+        {
+            "name": "auth",
+            "description": "Registration and login (JWT)."
+        },
+        {
+            "name": "users",
+            "description": "The logged-in user's account, profile and venues."
+        },
+        {
+            "name": "venues",
+            "description": "Venues, opening hours, menu and open-now search."
+        },
+        {
+            "name": "rankings",
+            "description": "City ranking and per-category rankings."
+        },
+        {
+            "name": "reviews",
+            "description": "Deleting and reporting reviews."
+        },
+        {
+            "name": "admin",
+            "description": "Moderation and account management (admin only)."
+        }
+    ],
+    "endpoints": {
+        "POST /auth/register": {
+            "summary": "Register a new account",
+            "description": "Creates a user with the `user` role and an empty profile in one transaction.\n\n- Email is stored in lowercase.\n- Password is hashed with Argon2id.\n- Returns **409** `EMAIL_TAKEN` or `DISPLAY_NAME_TAKEN` when the value is already used."
+        },
+        "POST /auth/login": {
+            "summary": "Log in and get an access token",
+            "description": "Returns a JWT valid for 60 minutes. Paste `access_token` into **Authorize**.\n\nUnknown email and wrong password give the same **401** `INVALID_CREDENTIALS`, so the API does not reveal which emails are registered. A deactivated account gets **403** `ACCOUNT_INACTIVE`."
+        },
+        "GET /users/me": {
+            "summary": "Get my account",
+            "description": "Account, profile, number of active reviews and earned badges, built by a single SQL query."
+        },
+        "PATCH /users/me/profile": {
+            "summary": "Update my profile",
+            "description": "Send only the fields you want to change; `null` clears a field.\n\nCreates the profile if it does not exist yet (upsert). `home_city_id` must point to an active city."
+        },
+        "GET /users/me/venues": {
+            "summary": "List venues I own",
+            "description": "Venues assigned to the logged-in owner, with their Kebab Index and number of reviews."
+        },
+        "GET /cities": {
+            "summary": "List cities",
+            "description": "Paginated list of cities, sorted by name.\n\n- `q` searches by name (case-insensitive).\n- `has_venues=true` (default) returns only cities with at least one active venue."
+        },
+        "GET /venues": {
+            "summary": "Search venues",
+            "description": "Venues in a city, optionally filtered by name with `q`. `kebab_index` is shown only for venues with at least 5 reviews."
+        },
+        "GET /venues/open-now": {
+            "summary": "Venues open now nearby",
+            "description": "Venues **open at the given moment** within `radius_km` of `lat`/`lng`.\n\n- Hours past midnight are supported: at 01:30 on Sunday a venue open on Saturday until 04:00 is listed.\n- `at` checks another moment; without a time zone it is Polish local time.\n- Distance uses the haversine formula (database function `distance_m`).\n- `sort=score` puts the best-rated venues first."
+        },
+        "GET /venues/{venue_id}": {
+            "summary": "Get venue details",
+            "description": "Everything the venue page needs in one call: Kebab Index, averages per category, whether it is open now, weekly opening hours and menu.\n\n`can_edit` is `true` for an owner of this venue or an admin; the token is optional."
+        },
+        "GET /rankings": {
+            "summary": "City ranking",
+            "description": "Venues of a city ranked by Kebab Index (view `v_city_ranking`).\n\n- Venues with fewer than 5 reviews share the last place and have `has_enough_reviews: false`.\n- Equal scores share a rank (1, 2, 2, 4).\n- `include_unranked=false` hides venues without enough reviews."
+        },
+        "GET /rankings/categories/{category}": {
+            "summary": "Ranking in one category",
+            "description": "Venues ranked by the average of one category: `sauce`, `meat`, `portion`, `cleanliness` or `survival` (view `v_category_ranking`). Only venues with at least 5 ratings in that category are included."
+        },
+        "GET /venues/{venue_id}/reviews": {
+            "summary": "List reviews of a venue",
+            "description": "Visible reviews with all five scores and their average.\n\n`sort`: `newest` (default), `highest` or `lowest`."
+        },
+        "POST /venues/{venue_id}/reviews": {
+            "summary": "Add a review",
+            "description": "Saves the review and its five scores with the procedure `sp_add_review` in one transaction, then awards any new badges.\n\n- Each score is a whole number from 1 to 5.\n- One review per user and venue: a second one gives **409** `REVIEW_EXISTS`.\n- Owners cannot review their own venue (**403**).\n\nThe response includes the updated venue score and `reviews_missing` until the venue enters the ranking."
+        },
+        "DELETE /reviews/{review_id}": {
+            "summary": "Delete my review",
+            "description": "Soft delete through the function `delete_review`: the review and its scores get `is_active = false` and stop counting in rankings immediately. Allowed for the author and admins."
+        },
+        "POST /reviews/{review_id}/reports": {
+            "summary": "Report a review",
+            "description": "Flags a visible review for moderation. You cannot report your own review (**403**), and each user can report a review only once (**409** `REPORT_EXISTS`)."
+        },
+        "PUT /venues/{venue_id}/opening-hours": {
+            "summary": "Set weekly opening hours",
+            "description": "Replaces the whole week with the function `set_opening_hours`. Days left out of the list become closed; an empty list closes the venue all week.\n\n- `close_time` earlier than `open_time` means closing after midnight.\n- A day that ends after midnight cannot overlap the next day's opening.\n- Allowed for owners of this venue and admins."
+        },
+        "POST /venues/{venue_id}/menu-items": {
+            "summary": "Add a menu item",
+            "description": "Price must be greater than 0 with at most 2 decimal places (max 9999.99). Allowed for owners of this venue and admins."
+        },
+        "PATCH /venues/{venue_id}/menu-items/{item_id}": {
+            "summary": "Update a menu item",
+            "description": "Send `name`, `price` or both. The item must belong to this venue, otherwise **404**."
+        },
+        "DELETE /venues/{venue_id}/menu-items/{item_id}": {
+            "summary": "Remove a menu item",
+            "description": "Soft delete: the item disappears from the venue page but stays in the database."
+        },
+        "GET /admin/reports": {
+            "summary": "List reports",
+            "description": "Reports to moderate, oldest first. `status`: `pending` (default), `accepted`, `rejected` or `all`."
+        },
+        "PATCH /admin/reports/{report_id}": {
+            "summary": "Accept or reject a report",
+            "description": "`accepted` hides the review and closes all its pending reports in one transaction; `rejected` closes only this report. A report that was already decided gives **409**."
+        },
+        "GET /admin/users": {
+            "summary": "List users",
+            "description": "Filter by `q` (email or display name), `role` and `is_active`."
+        },
+        "PATCH /admin/users/{user_id}": {
+            "summary": "Change a user's role or status",
+            "description": "Change `role` or deactivate/reactivate the account. Admins cannot change their own account."
+        },
+        "POST /admin/venues": {
+            "summary": "Add a venue"
+        },
+        "POST /admin/venue-owners": {
+            "summary": "Assign an owner to a venue",
+            "description": "Adds the owner link and promotes the user to `owner` if needed, in one transaction."
+        },
+        "DELETE /admin/venue-owners/{id}": {
+            "summary": "Remove an owner from a venue",
+            "description": "If it was the user's last venue, their role goes back to `user`."
+        }
+    }
+}

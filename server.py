@@ -1,9 +1,10 @@
 from __future__ import annotations
-from typing import Annotated
+from typing import Annotated, Any
 
 import os
 import json
 import asyncpg
+from pathlib import Path
 from routers import routers
 from textwrap import dedent
 from pydantic import BaseModel
@@ -26,10 +27,34 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)  # type: ignore[arg-type]
+docs_path = Path(__file__).parent / 'docs.json'
+with open(docs_path, encoding='utf-8') as f:
+    api_docs = json.load(f)
+endpoint_docs = api_docs.pop('endpoints', {})
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, **api_docs)  # type: ignore[arg-type]
 for router in routers:
     app.include_router(router)
 register_error_handlers(app)
+
+_default_openapi = app.openapi
+
+
+def openapi_with_endpoint_docs() -> dict[str, Any]:
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    schema = _default_openapi()
+    for key, docs in endpoint_docs.items():
+        method, path = key.split(' ', 1)
+        operation = schema['paths'].get(path, {}).get(method.lower())
+        if operation is None:
+            continue
+        operation.update(docs)
+    return schema
+
+
+app.openapi = openapi_with_endpoint_docs  # type: ignore[method-assign]
 
 
 class _City(BaseModel):
@@ -78,6 +103,5 @@ async def get_cities(
 @app.get('/docs', include_in_schema=False)
 async def scalar_html():
     return get_scalar_api_reference(
-        openapi_url=app.openapi_url,
-        title=app.title,
+        openapi_url=app.openapi_url, title=app.title, hide_models=True
     )
