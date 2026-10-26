@@ -5,12 +5,12 @@ import json
 import asyncpg
 from textwrap import dedent
 from zoneinfo import ZoneInfo
-from datetime import datetime
+from datetime import datetime, time
 from errors import ERROR_RESPONSES, ApiError
 from utils import get_conn, PaginationResponse
 from fastapi import APIRouter, Query, Depends, Path
-from pydantic import BaseModel, Field, field_validator
 from security import get_optional_user, TokenUser, get_current_user
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 router = APIRouter(prefix='/venues', tags=['venues'])
 WARSAW_TIMEZONE = ZoneInfo('Europe/Warsaw')
@@ -535,3 +535,105 @@ async def create_review(
     if data is None:
         raise ApiError(404, 'NOT_FOUND', 'Review not found.')
     return json.loads(data)
+
+
+DAY_NAMES = [
+    'niedziela',
+    'poniedziałek',
+    'wtorek',
+    'środa',
+    'czwartek',
+    'piątek',
+    'sobota',
+]
+
+
+class OpeningHoursIn(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    day_of_week: int = Field(ge=0, le=6, description='0-niedziela, 6-sobota')
+    open_time: time = Field(examples=['11:00'])
+    close_time: time = Field(examples=['04:00'])
+
+    @field_validator('open_time', 'close_time')
+    @classmethod
+    def whole_minutes(cls, v: time) -> time:
+        if v.second or v.microsecond or v.tzinfo:
+            raise ValueError('Use HH:MM without seconds or timezone')
+        return v
+
+    @model_validator(mode='after')
+    def open_differs_from_close(self):
+        if self.open_time == self.close_time:
+            raise ValueError('open_time and close_time must differ')
+        return self
+
+    @property
+    def past_midnight(self) -> bool:
+        return self.close_time < self.open_time
+
+
+class OpeningHoursPut(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    days: list[OpeningHoursIn] = Field(max_length=7)
+
+    @field_validator('days')
+    @classmethod
+    def check_week(cls, days: list[OpeningHoursIn]) -> list[OpeningHoursIn]:
+        seen: dict[int, int] = {}
+        for i, d in enumerate(days):
+            if d.day_of_week in seen:
+                raise ValueError(
+                    f'Day {d.day_of_week} ({DAY_NAMES[d.day_of_week]}) appears twice: '
+                    f'days[{seen[d.day_of_week]}] and days[{i}].'
+                )
+            seen[d.day_of_week] = i
+
+        by_day = {d.day_of_week: d for d in days}
+        for d in days:
+            nxt = by_day.get((d.day_of_week + 1) % 7)
+            if d.past_midnight and nxt and nxt.open_time < d.close_time:
+                raise ValueError(
+                    f'{DAY_NAMES[d.day_of_week].capitalize()} closes at {d.close_time:%H:%M}, '
+                    f'but {DAY_NAMES[nxt.day_of_week]} opens earlier, at {nxt.open_time:%H:%M}.'
+                )
+        return days
+
+
+class OpeningHoursPutOut(BaseModel):
+    venue_id: int
+    opening_hours: list[OpeningHoursOut]
+    updated_at: datetime
+
+
+@router.put(
+    '/{venue_id}/opening-hours',
+    response_model=OpeningHoursPutOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        404: ERROR_RESPONSES[404],
+        403: ERROR_RESPONSES[403],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def set_opening_hours(
+    payload: OpeningHoursPut,
+    venue_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM set_opening_hours($1::int, $2::int, $3::smallint[], $4::time[], $5::time[]);',
+        venue_id,
+        user['id'],
+        [d.day_of_week for d in payload.days],
+        [d.open_time for d in payload.days],
+        [d.close_time for d in payload.days],
+    )
+
+    if result is None or result['status'] == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    if result['status'] == 'forbidden':
+        raise ApiError(403, 'FORBIDDEN', f'You are not an owner of venue {venue_id}.')
+    return json.loads(result['data'])
