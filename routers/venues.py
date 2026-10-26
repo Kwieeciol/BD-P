@@ -218,11 +218,11 @@ async def get_venue(
 ):
     query = dedent("""
         SELECT json_build_object(
-            'id',        v.id,
-            'name',      v.name,
-            'address',   v.address,
-            'city',      json_build_object('id', c.id, 'name', c.name),
-            'latitude',  v.latitude,
+            'id', v.id,
+            'name', v.name,
+            'address', v.address,
+            'city', json_build_object('id', c.id, 'name', c.name),
+            'latitude', v.latitude,
             'longitude', v.longitude,
             'kebab_index', CASE WHEN s.review_count >= 5 THEN s.kebab_index END,
             'review_count', s.review_count,
@@ -319,10 +319,10 @@ async def get_venue_reviews(
         WITH venue_reviews AS (
             SELECT r.id, r.comment, r.created_at,
                 u.id AS author_id, u.display_name,
-                MAX(rs.score) FILTER (WHERE rc.name = 'sos')           AS sauce,
-                MAX(rs.score) FILTER (WHERE rc.name = 'mięso')         AS meat,
-                MAX(rs.score) FILTER (WHERE rc.name = 'porcja')        AS portion,
-                MAX(rs.score) FILTER (WHERE rc.name = 'czystość')      AS cleanliness,
+                MAX(rs.score) FILTER (WHERE rc.name = 'sos') AS sauce,
+                MAX(rs.score) FILTER (WHERE rc.name = 'mięso') AS meat,
+                MAX(rs.score) FILTER (WHERE rc.name = 'porcja') AS portion,
+                MAX(rs.score) FILTER (WHERE rc.name = 'czystość') AS cleanliness,
                 MAX(rs.score) FILTER (WHERE rc.name = 'przeżywalność') AS survival,
                 ROUND(AVG(rs.score), 1) AS average
             FROM reviews r
@@ -459,20 +459,20 @@ async def create_review(
     s_query = dedent("""
         SELECT json_build_object(
             'review', json_build_object(
-                'id',        r.id,
-                'venue_id',  r.venue_id,
-                'author',    json_build_object('id', u.id, 'display_name', u.display_name),
-                'comment',   r.comment,
-                'scores',    sc.scores,
-                'average',   sc.average,
-                'status',    r.status,
+                'id', r.id,
+                'venue_id', r.venue_id,
+                'author', json_build_object('id', u.id, 'display_name', u.display_name),
+                'comment', r.comment,
+                'scores', sc.scores,
+                'average', sc.average,
+                'status', r.status,
                 'created_at', r.created_at
             ),
             'venue_score', json_build_object(
-                'kebab_index',        CASE WHEN s.review_count >= 5 THEN s.kebab_index ELSE 0 END,
-                'review_count',       s.review_count,
+                'kebab_index', CASE WHEN s.review_count >= 5 THEN s.kebab_index ELSE 0 END,
+                'review_count', s.review_count,
                 'has_enough_reviews', s.review_count >= 5,
-                'reviews_missing',    GREATEST(5 - s.review_count, 0)
+                'reviews_missing', GREATEST(5 - s.review_count, 0)
             ),
             'new_badges', COALESCE((
                 SELECT json_agg(json_build_object('id', b.id, 'name', b.name, 'description', b.description)
@@ -486,11 +486,11 @@ async def create_review(
         JOIN v_venue_scores s ON s.venue_id = r.venue_id
         CROSS JOIN LATERAL (
             SELECT json_build_object(
-                    'sauce',       MAX(rs.score) FILTER (WHERE rc.name = 'sos'),
-                    'meat',        MAX(rs.score) FILTER (WHERE rc.name = 'mięso'),
-                    'portion',     MAX(rs.score) FILTER (WHERE rc.name = 'porcja'),
+                    'sauce', MAX(rs.score) FILTER (WHERE rc.name = 'sos'),
+                    'meat', MAX(rs.score) FILTER (WHERE rc.name = 'mięso'),
+                    'portion', MAX(rs.score) FILTER (WHERE rc.name = 'porcja'),
                     'cleanliness', MAX(rs.score) FILTER (WHERE rc.name = 'czystość'),
-                    'survival',    MAX(rs.score) FILTER (WHERE rc.name = 'przeżywalność')
+                    'survival', MAX(rs.score) FILTER (WHERE rc.name = 'przeżywalność')
                 ) AS scores,
                 ROUND(AVG(rs.score), 1) AS average
             FROM review_scores rs
@@ -691,3 +691,111 @@ async def add_menu_items(
     if result['status'] == 'forbidden':
         raise ApiError(403, 'FORBIDDEN', f'You are not an owner of venue {venue_id}.')
     return json.loads(result['data'])
+
+
+class MenuItemPatch(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    name: str | None = Field(
+        default=None, min_length=2, max_length=150, examples=['Kebab w bułce']
+    )
+    price: Decimal | None = Field(
+        default=None, gt=0, max_digits=6, decimal_places=2, examples=['26.00']
+    )
+
+    @field_validator('name', mode='before')
+    @classmethod
+    def strip_name(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+    @field_validator('name', 'price')
+    @classmethod
+    def not_null(cls, v):
+        if v is None:
+            raise ValueError('Field cannot be null.')
+        return v
+
+    @model_validator(mode='after')
+    def at_least_one_field(self):
+        if not self.model_fields_set:
+            raise ValueError('Provide at least one field to update.')
+        return self
+
+
+class MenuItemFullOut(BaseModel):
+    id: int
+    venue_id: int
+    name: str
+    price: str = Field(examples=['38.50'])
+    created_at: datetime
+    updated_at: datetime
+
+
+@router.patch(
+    '/{venue_id}/menu-items/{item_id}',
+    response_model=MenuItemFullOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def update_menu_item(
+    payload: MenuItemPatch,
+    venue_id: Annotated[int, Path(ge=1)],
+    item_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM update_menu_item($1::int, $2::int, $3::int, $4::text, $5::numeric);',
+        venue_id,
+        user['id'],
+        item_id,
+        payload.name,
+        payload.price,
+    )
+
+    if result is None or result['status'] == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    if result is None or result['status'] == 'forbidden':
+        raise ApiError(403, 'FORBIDDEN', f'You are not an owner of venue {venue_id}.')
+    if result['status'] == 'item_not_found':
+        raise ApiError(
+            404, 'NOT_FOUND', f'Menu item {item_id} not found in venue {venue_id}.'
+        )
+    return json.loads(result['data'])
+
+
+@router.delete(
+    '/{venue_id}/menu-items/{item_id}',
+    status_code=204,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def delete_menu_item(
+    venue_id: Annotated[int, Path(ge=1)],
+    item_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    status = await conn.fetchval(
+        'SELECT delete_menu_item($1::int, $2::int, $3::int);',
+        venue_id,
+        user['id'],
+        item_id,
+    )
+
+    if status == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    if status == 'forbidden':
+        raise ApiError(403, 'FORBIDDEN', f'You are not an owner of venue {venue_id}.')
+    if status == 'item_not_found':
+        raise ApiError(
+            404, 'NOT_FOUND', f'Menu item {item_id} not found in venue {venue_id}.'
+        )

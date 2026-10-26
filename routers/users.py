@@ -55,11 +55,11 @@ async def me(
 ):
     query = dedent("""
         SELECT json_build_object(
-            'id',           u.id,
-            'email',        u.email,
+            'id', u.id,
+            'email', u.email,
             'display_name', u.display_name,
-            'role',         r.name,
-            'created_at',   u.created_at,
+            'role', r.name,
+            'created_at', u.created_at,
             'profile', json_build_object(
                 'home_city', CASE WHEN c.id IS NULL THEN NULL
                              ELSE json_build_object('id', c.id, 'name', c.name) END,
@@ -73,10 +73,10 @@ async def me(
             ),
             'badges', COALESCE(
                 (SELECT json_agg(json_build_object(
-                            'id',          b.id,
-                            'name',        b.name,
+                            'id', b.id,
+                            'name', b.name,
                             'description', b.description,
-                            'awarded_at',  ub.awarded_at
+                            'awarded_at', ub.awarded_at
                         ) ORDER BY ub.awarded_at)
                 FROM user_badges ub
                 JOIN badges b ON b.id = ub.badge_id

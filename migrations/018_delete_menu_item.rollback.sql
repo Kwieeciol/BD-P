@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS delete_menu_item(INT, INT, INT);
