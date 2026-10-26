@@ -38,7 +38,11 @@ class RankingsOut(PaginationResponse):
     items: list[_ItemOut]
 
 
-@router.get('', response_model=RankingsOut)
+@router.get(
+    '',
+    response_model=RankingsOut,
+    responses={422: ERROR_RESPONSES[422], 404: ERROR_RESPONSES[404]},
+)
 async def get_rankings(
     city_id: int,
     include_unranked: bool = True,
@@ -75,6 +79,8 @@ async def get_rankings(
     """)
 
     data = await conn.fetchval(query, city_id, include_unranked, page, page_size)
+    if data is None:
+        raise ApiError(404, 'NOT_FOUND', f'City {city_id} not found.')
     return json.loads(data)
 
 
