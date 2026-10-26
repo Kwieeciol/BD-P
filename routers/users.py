@@ -198,3 +198,63 @@ async def update_profile(
         'bio': row['bio'],
         'updated_at': row['updated_at'],
     }
+
+
+class _CityOut(BaseModel):
+    id: int
+    name: str
+
+
+class _VenueItem(BaseModel):
+    id: int
+    name: str
+    address: str
+    city: _CityOut
+    kebab_index: int
+    review_count: int
+
+
+class MyVenuesOut(BaseModel):
+    items: list[_VenueItem]
+
+
+@router.get(
+    '/me/venues',
+    response_model=MyVenuesOut,
+    responses={
+        404: ERROR_RESPONSES[404],
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+    },
+)
+async def get_my_venues(
+    user: TokenUser = Depends(get_current_user),
+    conn: asyncpg.Connection = Depends(get_conn),
+):
+    query = dedent("""
+        SELECT json_build_object(
+            'items', COALESCE(json_agg(
+                json_build_object(
+                    'id', v.id,
+                    'name', v.name,
+                    'address', v.address,
+                    'city', json_build_object(
+                        'id', c.id, 'name', c.name
+                    ),
+                    'kebab_index', COALESCE(vs.kebab_index, 0),
+                    'review_count', vs.review_count,
+                    'owner_since', vo.created_at
+                ) ORDER BY v.name, v.id
+            ), '[]'::json)
+        )
+        FROM venues v
+        JOIN venue_owners vo ON vo.venue_id = v.id
+        JOIN cities c ON c.id = v.city_id
+        JOIN v_venue_scores vs ON vs.venue_id = v.id
+        WHERE vo.user_id = $1;
+    """)
+
+    data = await conn.fetchval(query, user['id'])
+    if not data:
+        raise ApiError(404, 'NOT_FOUND', f'Venues for user {user["id"]} not found.')
+    return json.loads(data)
