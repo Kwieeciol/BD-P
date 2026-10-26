@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, Depends
 from utils import get_conn, PaginationResponse
+from scalar_fastapi import get_scalar_api_reference
 from errors import register_error_handlers, ERROR_RESPONSES
 
 load_dotenv()
@@ -25,7 +26,7 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-app = FastAPI(lifespan=lifespan)  # type: ignore[arg-type]
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None)  # type: ignore[arg-type]
 for router in routers:
     app.include_router(router)
 register_error_handlers(app)
@@ -72,3 +73,11 @@ async def get_cities(
 
     data = await conn.fetchval(query, q, page_size, offset, page)
     return json.loads(data)
+
+
+@app.get('/docs', include_in_schema=False)
+async def scalar_html():
+    return get_scalar_api_reference(
+        openapi_url=app.openapi_url,
+        title=app.title,
+    )
