@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Literal
+from typing import Literal, Annotated
 
 import json
 import asyncpg
@@ -7,7 +7,7 @@ import asyncpg
 from textwrap import dedent
 from datetime import datetime
 from pydantic import BaseModel
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 from errors import ERROR_RESPONSES, ApiError
 from utils import PaginationResponse, get_conn
 from security import require_admin, TokenUser
@@ -115,3 +115,63 @@ async def get_reports(
     if data is None:
         raise ApiError(404, 'NOT_FOUND', 'Reports not found.')
     return json.loads(data)
+
+
+class ReportDecision(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    decision: Literal['accepted', 'rejected']
+
+
+class ResolvedReportOut(BaseModel):
+    id: int
+    status: str
+    resolved_by: _Author
+    resolved_at: datetime
+
+
+class ReviewStatusOut(BaseModel):
+    id: int
+    status: str
+
+
+class ResolveReportOut(BaseModel):
+    report: ResolvedReportOut
+    review: ReviewStatusOut
+    also_resolved_report_ids: list[int]
+
+
+@router.patch(
+    '/reports/{report_id}',
+    response_model=ResolveReportOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        409: ERROR_RESPONSES[409],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def resolve_report(
+    payload: ReportDecision,
+    report_id: Annotated[int, Path(ge=1)],
+    user: TokenUser = Depends(require_admin),
+    conn: asyncpg.Connection = Depends(get_conn),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM resolve_report($1::int, $2::int, $3::text);',
+        report_id,
+        user['id'],
+        payload.decision,
+    )
+
+    if result is None or result['status'] == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Report {report_id} not found.')
+    if result['status'] == 'already_resolved':
+        info = json.loads(result['data'])
+        raise ApiError(
+            409,
+            'REPORT_ALREADY_RESOLVED',
+            f'Report {report_id} was already {info["status"]} on {info["resolved_at"]}.',
+        )
+    return json.loads(result['data'])

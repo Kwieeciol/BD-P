@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS resolve_report(INT, INT, TEXT);
