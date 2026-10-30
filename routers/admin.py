@@ -380,7 +380,7 @@ class AdminVenueOut(BaseModel):
 async def add_venue(
     payload: AdminVenueCreate,
     conn: asyncpg.Connection = Depends(get_conn),
-    admin: TokenUser = Depends(require_admin),
+    user: TokenUser = Depends(require_admin),
 ):
     result = await conn.fetchrow(
         'SELECT * FROM admin_add_venue($1::int, $2::text, $3::text, $4::numeric, $5::numeric);',
@@ -402,5 +402,81 @@ async def add_venue(
                     'message': f'City {payload.city_id} does not exist.',
                 }
             ],
+        )
+    return json.loads(result['data'])
+
+
+class VenueOwnerCreate(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    user_id: int = Field(ge=1, examples=[8])
+    venue_id: int = Field(ge=1, examples=[1])
+
+
+class OwnerUserOut(BaseModel):
+    id: int
+    display_name: str
+    role: str
+
+
+class VenueOwnerOut(BaseModel):
+    id: int
+    user: OwnerUserOut
+    venue: _Venue
+    role_changed: bool
+    created_at: datetime
+
+
+@router.post(
+    '/venue-owners',
+    status_code=201,
+    response_model=VenueOwnerOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        409: ERROR_RESPONSES[409],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def add_venue_owner(
+    payload: VenueOwnerCreate,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(require_admin),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM admin_add_venue_owner($1::int, $2::int);',
+        payload.user_id,
+        payload.venue_id,
+    )
+
+    if result is None or result['status'] == 'user_not_found':
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'Request body is invalid.',
+            [
+                {
+                    'field': 'user_id',
+                    'message': f'User {payload.user_id} does not exist or is inactive.',
+                }
+            ],
+        )
+    if result['status'] == 'venue_not_found':
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'Request body is invalid.',
+            [
+                {
+                    'field': 'venue_id',
+                    'message': f'Venue {payload.venue_id} does not exist.',
+                }
+            ],
+        )
+    if result['status'] == 'owner_exists':
+        raise ApiError(
+            409,
+            'OWNER_EXISTS',
+            f'User {payload.user_id} is already an owner of venue {payload.venue_id}.',
         )
     return json.loads(result['data'])
