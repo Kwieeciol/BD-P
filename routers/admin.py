@@ -480,3 +480,26 @@ async def add_venue_owner(
             f'User {payload.user_id} is already an owner of venue {payload.venue_id}.',
         )
     return json.loads(result['data'])
+
+
+@router.delete(
+    '/venue-owners/{link_id}',
+    status_code=204,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def remove_venue_owner(
+    link_id: Annotated[
+        int,
+        Path(ge=1, description='Assignment id returned by POST /admin/venue-owners.'),
+    ],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(require_admin),
+):
+    status = await conn.fetchval('SELECT admin_remove_venue_owner($1::int);', link_id)
+    if status == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'Owner assignment {link_id} not found.')
