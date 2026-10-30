@@ -4,8 +4,8 @@ CREATE FUNCTION resolve_report(p_report_id INT, p_admin_id INT, p_decision TEXT)
 RETURNS TABLE (status TEXT, data JSON)
 LANGUAGE plpgsql AS $$
 DECLARE
-    v_report    reports%ROWTYPE;
-    v_also_ids  INT[] := '{}';
+    v_report reports%ROWTYPE;
+    v_also_ids INT[] := '{}';
 BEGIN
     IF p_decision NOT IN ('accepted', 'rejected') THEN
         RAISE EXCEPTION 'Decision must be accepted or rejected';
@@ -48,8 +48,8 @@ BEGIN
     RETURN QUERY
     SELECT 'ok'::text, json_build_object(
         'report', json_build_object(
-            'id',          p.id,
-            'status',      p.status,
+            'id', p.id,
+            'status', p.status,
             'resolved_by', json_build_object('id', u.id, 'display_name', u.display_name),
             'resolved_at', p.resolved_at
         ),

@@ -6,11 +6,11 @@ import asyncpg
 
 from textwrap import dedent
 from datetime import datetime
-from pydantic import BaseModel
-from fastapi import APIRouter, Depends, Path
+from pydantic import BaseModel, EmailStr
 from errors import ERROR_RESPONSES, ApiError
-from utils import PaginationResponse, get_conn
 from security import require_admin, TokenUser
+from utils import PaginationResponse, get_conn
+from fastapi import APIRouter, Depends, Path, Query
 
 router = APIRouter(prefix='/admin', tags=['admin'])
 
@@ -77,31 +77,31 @@ async def get_reports(
         SELECT json_build_object(
             'items', COALESCE((
                 SELECT json_agg(json_build_object(
-                    'id',         f.id,
-                    'status',     f.status,
-                    'reason',     f.reason,
+                    'id', f.id,
+                    'status', f.status,
+                    'reason', f.reason,
                     'created_at', f.created_at,
-                    'reporter',   json_build_object('id', rep.id, 'display_name', rep.display_name),
+                    'reporter', json_build_object('id', rep.id, 'display_name', rep.display_name),
                     'review', json_build_object(
-                        'id',      r.id,
-                        'status',  r.status,
+                        'id', r.id,
+                        'status', r.status,
                         'comment', r.comment,
-                        'author',  json_build_object('id', au.id, 'display_name', au.display_name),
-                        'venue',   json_build_object('id', v.id, 'name', v.name)
+                        'author', json_build_object('id', au.id, 'display_name', au.display_name),
+                        'venue', json_build_object('id', v.id, 'name', v.name)
                     ),
                     'report_count_for_review', (
                         SELECT count(*) FROM reports p2
                         WHERE p2.review_id = f.review_id AND p2.status = 'pending' AND p2.is_active
                     ),
                     'resolved_by', CASE WHEN adm.id IS NOT NULL
-                                        THEN json_build_object('id', adm.id, 'display_name', adm.display_name) END,
+                                    THEN json_build_object('id', adm.id, 'display_name', adm.display_name) END,
                     'resolved_at', f.resolved_at
                 ) ORDER BY f.pos)
                 FROM filtered f
-                JOIN users rep   ON rep.id = f.reporter_id
-                JOIN reviews r   ON r.id = f.review_id
-                JOIN users au    ON au.id = r.user_id
-                JOIN venues v    ON v.id = r.venue_id
+                JOIN users rep ON rep.id = f.reporter_id
+                JOIN reviews r ON r.id = f.review_id
+                JOIN users au ON au.id = r.user_id
+                JOIN venues v ON v.id = r.venue_id
                 LEFT JOIN users adm ON adm.id = f.resolved_by
                 WHERE f.pos > ($2::int - 1) * $3::int AND f.pos <= $2::int * $3::int
             ), '[]'::json),
@@ -175,3 +175,85 @@ async def resolve_report(
             f'Report {report_id} was already {info["status"]} on {info["resolved_at"]}.',
         )
     return json.loads(result['data'])
+
+
+class AdminUserOut(BaseModel):
+    id: int
+    email: EmailStr
+    display_name: str
+    role: str
+    is_active: bool
+    review_count: int
+    owned_venue_ids: list[int]
+    created_at: datetime
+
+
+class AdminUserListOut(BaseModel):
+    items: list[AdminUserOut]
+    page: int
+    page_size: int
+    total: int
+
+
+@router.get(
+    '/users',
+    response_model=AdminUserListOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def list_users(
+    q: Annotated[
+        str | None,
+        Query(
+            min_length=1,
+            max_length=100,
+            description='Search through email or display name',
+        ),
+    ] = None,
+    role: Literal['user', 'owner', 'admin'] | None = None,
+    is_active: bool | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(require_admin),
+):
+    query = dedent("""
+        WITH filtered AS (
+            SELECT u.id, u.email, u.display_name, ro.name AS role, u.is_active, u.created_at,
+                ROW_NUMBER() OVER (ORDER BY u.created_at, u.id) AS pos
+            FROM users u
+            JOIN roles ro ON ro.id = u.role_id
+            WHERE ($1::text IS NULL
+                OR u.email ILIKE '%' || $1::text || '%'
+                OR u.display_name ILIKE '%' || $1::text || '%')
+            AND ($2::text IS NULL OR ro.name = $2::text)
+            AND ($3::bool IS NULL OR u.is_active = $3::bool)
+        )
+        SELECT json_build_object(
+            'items', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'id', f.id,
+                    'email', f.email,
+                    'display_name', f.display_name,
+                    'role', f.role,
+                    'is_active', f.is_active,
+                    'review_count', (SELECT count(*) FROM reviews r
+                                    WHERE r.user_id = f.id AND r.is_active),
+                    'owned_venue_ids', COALESCE((SELECT json_agg(vo.venue_id ORDER BY vo.venue_id)
+                                                FROM venue_owners vo
+                                                WHERE vo.user_id = f.id AND vo.is_active), '[]'::json),
+                    'created_at', f.created_at
+                ) ORDER BY f.pos)
+                FROM filtered f
+                WHERE f.pos > ($4::int - 1) * $5::int AND f.pos <= $4::int * $5::int
+            ), '[]'::json),
+            'page', $4::int,
+            'page_size', $5::int,
+            'total', (SELECT count(*) FROM filtered)
+        );
+    """)
+    data = await conn.fetchval(query, q, role, is_active, page, page_size)
+    return json.loads(data or '{}')

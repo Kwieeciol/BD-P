@@ -38,9 +38,9 @@ BEGIN
     SELECT p_venue_id, d.day, d.open_time, d.close_time
     FROM unnest(p_days, p_open_times, p_close_times) AS d(day, open_time, close_time)
     ON CONFLICT (venue_id, day_of_week) DO UPDATE
-    SET open_time  = EXCLUDED.open_time,
+    SET open_time = EXCLUDED.open_time,
         close_time = EXCLUDED.close_time,
-        is_active  = true,
+        is_active = true,
         updated_at = now();
 
     UPDATE opening_hours oh
@@ -53,8 +53,8 @@ BEGIN
         'venue_id', p_venue_id,
         'opening_hours', COALESCE(json_agg(json_build_object(
             'day_of_week', oh.day_of_week,
-            'open_time',   to_char(oh.open_time, 'HH24:MI'),
-            'close_time',  to_char(oh.close_time, 'HH24:MI')
+            'open_time', to_char(oh.open_time, 'HH24:MI'),
+            'close_time', to_char(oh.close_time, 'HH24:MI')
         ) ORDER BY oh.day_of_week), '[]'::json),
         'updated_at', now()
     )

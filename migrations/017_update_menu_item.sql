@@ -20,17 +20,17 @@ BEGIN
     RETURN QUERY
     WITH updated AS (
         UPDATE menu_items m
-        SET name       = COALESCE(p_name, m.name),
-            price      = COALESCE(p_price, m.price),
+        SET name = COALESCE(p_name, m.name),
+            price = COALESCE(p_price, m.price),
             updated_at = now()
         WHERE m.id = p_item_id AND m.venue_id = p_venue_id AND m.is_active
         RETURNING m.*
     )
     SELECT 'ok'::text, json_build_object(
-        'id',         u.id,
-        'venue_id',   u.venue_id,
-        'name',       u.name,
-        'price',      u.price::text,
+        'id', u.id,
+        'venue_id', u.venue_id,
+        'name', u.name,
+        'price', u.price::text,
         'created_at', u.created_at,
         'updated_at', u.updated_at
     )

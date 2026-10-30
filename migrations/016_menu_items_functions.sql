@@ -35,10 +35,10 @@ BEGIN
         RETURNING *
     )
     SELECT 'ok'::text, json_build_object(
-        'id',         i.id,
-        'venue_id',   i.venue_id,
-        'name',       i.name,
-        'price',      i.price::text,
+        'id', i.id,
+        'venue_id', i.venue_id,
+        'name', i.name,
+        'price', i.price::text,
         'created_at', i.created_at,
         'updated_at', i.updated_at
     )
