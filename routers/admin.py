@@ -6,11 +6,11 @@ import asyncpg
 
 from textwrap import dedent
 from datetime import datetime
-from pydantic import BaseModel, EmailStr
 from errors import ERROR_RESPONSES, ApiError
 from security import require_admin, TokenUser
 from utils import PaginationResponse, get_conn
 from fastapi import APIRouter, Depends, Path, Query
+from pydantic import BaseModel, EmailStr, field_validator, model_validator
 
 router = APIRouter(prefix='/admin', tags=['admin'])
 
@@ -257,3 +257,75 @@ async def list_users(
     """)
     data = await conn.fetchval(query, q, role, is_active, page, page_size)
     return json.loads(data or '{}')
+
+
+class AdminUserPatch(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    role: Literal['user', 'owner', 'admin'] | None = None
+    is_active: bool | None = None
+
+    @field_validator('role', 'is_active')
+    @classmethod
+    def not_null(cls, v):
+        if v is None:
+            raise ValueError('Field cannot be null.')
+        return v
+
+    @model_validator(mode='after')
+    def at_least_one_field(self):
+        if not self.model_fields_set:
+            raise ValueError('Provide at least one field to update.')
+        return self
+
+
+class AdminUserUpdatedOut(BaseModel):
+    id: int
+    email: EmailStr
+    display_name: str
+    role: str
+    is_active: bool
+    updated_at: datetime
+
+
+@router.patch(
+    '/users/{user_id}',
+    response_model=AdminUserUpdatedOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def update_user(
+    payload: AdminUserPatch,
+    user_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    admin: TokenUser = Depends(require_admin),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM admin_update_user($1::int, $2::int, $3::text, $4::boolean);',
+        user_id,
+        admin['id'],
+        payload.role,
+        payload.is_active,
+    )
+
+    if result is None or result['status'] == 'self':
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'You cannot change your own role or deactivate yourself.',
+            [{'field': 'user_id', 'message': 'Not allowed for your own account.'}],
+        )
+    if result['status'] == 'unknown_role':
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'Request body is invalid.',
+            [{'field': 'role', 'message': f'Role {payload.role} does not exist.'}],
+        )
+    if result['status'] == 'not_found':
+        raise ApiError(404, 'NOT_FOUND', f'User {user_id} not found.')
+    return json.loads(result['data'])

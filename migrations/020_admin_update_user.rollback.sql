@@ -1,0 +1,1 @@
+DROP FUNCTION IF EXISTS admin_update_user(INT, INT, TEXT, BOOLEAN);
