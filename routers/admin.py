@@ -4,13 +4,14 @@ from typing import Literal, Annotated
 import json
 import asyncpg
 
+from decimal import Decimal
 from textwrap import dedent
 from datetime import datetime
 from errors import ERROR_RESPONSES, ApiError
 from security import require_admin, TokenUser
 from utils import PaginationResponse, get_conn
 from fastapi import APIRouter, Depends, Path, Query
-from pydantic import BaseModel, EmailStr, field_validator, model_validator
+from pydantic import BaseModel, EmailStr, field_validator, model_validator, Field
 
 router = APIRouter(prefix='/admin', tags=['admin'])
 
@@ -328,4 +329,78 @@ async def update_user(
         )
     if result['status'] == 'not_found':
         raise ApiError(404, 'NOT_FOUND', f'User {user_id} not found.')
+    return json.loads(result['data'])
+
+
+class AdminVenueCreate(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    city_id: int = Field(ge=1, examples=[1])
+    name: str = Field(min_length=2, max_length=150, examples=['Kebab E'])
+    address: str = Field(min_length=3, max_length=255, examples=['Kuźnicza 10'])
+    latitude: Decimal = Field(
+        ge=-90, le=90, max_digits=9, decimal_places=6, examples=[51.1124]
+    )
+    longitude: Decimal = Field(
+        ge=-180, le=180, max_digits=9, decimal_places=6, examples=[17.0341]
+    )
+
+    @field_validator('name', 'address', mode='before')
+    @classmethod
+    def strip_text(cls, v):
+        return v.strip() if isinstance(v, str) else v
+
+
+_City = _Venue
+
+
+class AdminVenueOut(BaseModel):
+    id: int
+    city: _City
+    name: str
+    address: str
+    latitude: float
+    longitude: float
+    kebab_index: int
+    review_count: int
+    has_enough_reviews: bool
+    created_at: datetime
+
+
+@router.post(
+    '/venues',
+    status_code=201,
+    response_model=AdminVenueOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def add_venue(
+    payload: AdminVenueCreate,
+    conn: asyncpg.Connection = Depends(get_conn),
+    admin: TokenUser = Depends(require_admin),
+):
+    result = await conn.fetchrow(
+        'SELECT * FROM admin_add_venue($1::int, $2::text, $3::text, $4::numeric, $5::numeric);',
+        payload.city_id,
+        payload.name,
+        payload.address,
+        payload.latitude,
+        payload.longitude,
+    )
+
+    if result is None or result['status'] == 'city_not_found':
+        raise ApiError(
+            422,
+            'VALIDATION_ERROR',
+            'Request body is invalid.',
+            [
+                {
+                    'field': 'city_id',
+                    'message': f'City {payload.city_id} does not exist.',
+                }
+            ],
+        )
     return json.loads(result['data'])
