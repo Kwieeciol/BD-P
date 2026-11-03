@@ -3,3 +3,5 @@ yoyo.ini
 *__pycache__*
 .venv
 *cache
+.coverage
+htmlcov

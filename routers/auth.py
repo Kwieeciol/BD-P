@@ -108,7 +108,7 @@ async def login(payload: LoginPayload, conn: asyncpg.Connection = Depends(get_co
             'FROM users u JOIN roles r ON r.id = u.role_id '
             'WHERE u.email = $1;'
         ),
-        payload.email,
+        payload.email.lower(),
     )
 
     if user is None:

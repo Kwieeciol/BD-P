@@ -42,7 +42,7 @@ class _ReportOut(BaseModel):
     reporter: _Author
     review: _Review
     report_count_for_review: int
-    resolved_by: int | None
+    resolved_by: _Author | None
     resolved_at: datetime | None
 
 

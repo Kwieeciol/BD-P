@@ -19,7 +19,7 @@ deps = [
     'fastapi==0.149.0',
     'asyncpg==0.32.0',
     'asyncpg-stubs==0.32.0',
-    'pydantic==2.14.1',
+    'pydantic[email]==2.14.1',
     'python-dotenv==1.2.4',
     'pwdlib[argon2]',
     'pyjwt==2.15.1',
@@ -31,4 +31,32 @@ dev = [
     {include-group = 'lint'},
     {include-group = 'type-check'},
     {include-group = 'deps'},
+    {include-group = 'test'},
 ]
+test = [
+    'pytest==9.2.0',
+    'pytest-asyncio==1.4.1.post1',
+    'coverage==7.17.1',
+    'httpx==0.28.1',
+    {include-group = 'deps'},
+]
+
+[tool.pytest.ini_options]
+testpaths = ['tests']
+pythonpath = ['.']
+asyncio_mode = 'auto'
+asyncio_default_fixture_loop_scope = 'function'
+asyncio_default_test_loop_scope = 'function'
+filterwarnings = [
+    'ignore:Using `httpx` with `starlette.testclient` is deprecated',
+    'ignore::jwt.warnings.InsecureKeyLengthWarning',
+]
+
+[tool.coverage.run]
+branch = true
+source = ['.']
+omit = ['tests/*', '.venv/*']
+
+[tool.coverage.report]
+show_missing = true
+skip_empty = true

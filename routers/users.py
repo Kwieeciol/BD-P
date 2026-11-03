@@ -34,7 +34,7 @@ class BadgeOut(BaseModel):
     id: int
     name: str
     description: str
-    awarted_at: datetime
+    awarded_at: datetime
 
 
 class MeOut(BaseModel):

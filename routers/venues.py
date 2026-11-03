@@ -48,16 +48,16 @@ async def get_venues(
         SELECT
             json_build_object(
                 'items', COALESCE(json_agg(json_build_object(
-                    'id', v.id,
-                    'name', v.name,
-                    'address', v.address,
+                    'id', t.id,
+                    'name', t.name,
+                    'address', t.address,
                     'city', json_build_object(
-                        'id', c.id, 'name', c.name
+                        'id', t.city_id, 'name', t.city_name
                     ),
-                    'kebab_index', COALESCE(vs.kebab_index, 0),
-                    'review_count', COALESCE(vs.review_count, 0),
-                    'has_enough_reviews', review_count >= 5
-                )), '[]'::json),
+                    'kebab_index', COALESCE(t.kebab_index, 0),
+                    'review_count', COALESCE(t.review_count, 0),
+                    'has_enough_reviews', COALESCE(t.review_count, 0) >= 5
+                ) ORDER BY t.name, t.id), '[]'::json),
                 'page', $3::int,
                 'page_size', $4::int,
                 'total', (
@@ -66,13 +66,18 @@ async def get_venues(
                     AND ($2::text IS NULL OR v.name ILIKE '%' || $2 || '%')
                 )
             )
-        FROM v_venue_scores vs
-        JOIN venues v ON vs.venue_id = v.id
-        JOIN cities c ON vs.city_id = c.id
-        WHERE vs.city_id = $1
-            AND v.is_active
-            AND ($2::text IS NULL OR v.name ILIKE '%' || $2 || '%')
-        LIMIT $4 OFFSET $5;
+        FROM (
+            SELECT v.id, v.name, v.address, c.id AS city_id, c.name AS city_name,
+                vs.kebab_index, vs.review_count
+            FROM v_venue_scores vs
+            JOIN venues v ON vs.venue_id = v.id
+            JOIN cities c ON vs.city_id = c.id
+            WHERE vs.city_id = $1
+                AND v.is_active
+                AND ($2::text IS NULL OR v.name ILIKE '%' || $2 || '%')
+            ORDER BY v.name, v.id
+            LIMIT $4 OFFSET $5
+        ) t;
     """)
 
     data = await conn.fetchval(query, city_id, q, page, page_size, offset)
@@ -136,7 +141,8 @@ async def open_now(
         ),
         page AS (
             SELECT * FROM candidates
-            ORDER BY CASE WHEN $4::text = 'score' THEN kebab_index END DESC NULLS LAST,
+            ORDER BY CASE WHEN $4::text = 'rating' THEN kebab_index END DESC NULLS LAST,
+                    CASE WHEN $4::text = 'name' THEN name END,
                     distance_m, id
             LIMIT $7::int OFFSET ($6::int - 1) * $7::int
         )
@@ -153,7 +159,8 @@ async def open_now(
                     'has_enough_reviews', p.has_enough_reviews,
                     'open_until', to_char(p.close_time, 'HH24:MI'),
                     'closes_after_midnight', p.closes_after_midnight
-                ) ORDER BY CASE WHEN $4::text = 'score' THEN p.kebab_index END DESC NULLS LAST,
+                ) ORDER BY CASE WHEN $4::text = 'rating' THEN p.kebab_index END DESC NULLS LAST,
+                        CASE WHEN $4::text = 'name' THEN p.name END,
                         p.distance_m, p.id)
                 FROM page p), '[]'::json),
             'page', $6::int,
