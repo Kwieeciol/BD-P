@@ -1,0 +1,111 @@
+name: CI
+
+on:
+    push:
+        branches: [ main, feat/* ]
+        paths:
+            - '**.py'
+            - 'migrations/**'
+            - 'pyproject.toml'
+            - 'uv.lock'
+            - '.github/workflows/ci.yml'
+    pull_request:
+        branches: [ main ]
+        paths:
+            - '**.py'
+            - 'migrations/**'
+            - 'pyproject.toml'
+            - 'uv.lock'
+            - '.github/workflows/ci.yml'
+    workflow_dispatch:
+    workflow_call:
+    schedule:
+        - cron: '0 12 * * 1'  # weekly on Monday at 12:00 UTC
+
+jobs:
+    lint:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                python-version: [ '3.13', '3.14' ]
+        steps:
+            - uses: actions/checkout@v4
+            - name: Set up Python ${{ matrix.python-version }}
+              uses: actions/setup-python@v5
+              with:
+                python-version: ${{ matrix.python-version }}
+            - name: Install dependencies
+              run: |
+                pip install --upgrade pip
+                pip install --group lint
+            - name: Lint check (ruff)
+              run: ruff check -v
+
+    type-check:
+        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                python-version: [ '3.13', '3.14' ]
+        steps:
+            - uses: actions/checkout@v4
+            - name: Set up Python ${{ matrix.python-version }}
+              uses: actions/setup-python@v5
+              with:
+                python-version: ${{ matrix.python-version }}
+            - name: Install system dependencies
+              run: sudo apt-get update && sudo apt-get install -y libpq-dev
+            - name: Install dependencies
+              run: |
+                pip install --upgrade pip
+                pip install --group test --group type-check
+            - name: Type check (mypy)
+              run: mypy --install-types --non-interactive .
+
+    test:
+        runs-on: ubuntu-latest
+        needs: [ type-check, lint ]
+        strategy:
+            matrix:
+                python-version: [ '3.13', '3.14' ]
+        services:
+            postgres:
+                image: postgres:17
+                env:
+                    POSTGRES_USER: postgres
+                    POSTGRES_PASSWORD: postgres
+                ports:
+                    - 5432:5432
+                options: >-
+                    --health-cmd "pg_isready -U postgres"
+                    --health-interval 10s
+                    --health-timeout 5s
+                    --health-retries 10
+        env:
+            # The test suite creates and migrates `kebab_index_test` itself.
+            DATABASE_URL: postgresql://postgres:postgres@localhost:5432/kebab_index
+            JWT_SECRET: github-actions-test-secret-0123456789
+        steps:
+            - uses: actions/checkout@v4
+            - name: Set up Python ${{ matrix.python-version }}
+              uses: actions/setup-python@v5
+              with:
+                python-version: ${{ matrix.python-version }}
+            - name: Install system dependencies
+              run: sudo apt-get update && sudo apt-get install -y libpq-dev
+            - name: Install dependencies
+              run: |
+                pip install --upgrade pip
+                pip install --group test
+            - name: Run tests
+              run: coverage run -m pytest
+            - name: Coverage report
+              run: |
+                coverage report
+                coverage xml
+            - name: Upload coverage report to codecov
+              if: matrix.python-version == '3.14'
+              uses: codecov/codecov-action@v5
+              with:
+                token: ${{ secrets.CODECOV_SECRET }}
+                files: coverage.xml
+                fail_ci_if_error: false
