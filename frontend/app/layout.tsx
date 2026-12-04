@@ -21,7 +21,7 @@ const fontMono = Geist_Mono({
   variable: "--font-mono",
 })
 
-export const metadata = { title: "Ranking kebabów" }
+export const metadata = { title: "Kebab Index" }
 
 export default function RootLayout({
   children,

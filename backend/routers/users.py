@@ -251,7 +251,7 @@ async def get_my_venues(
         JOIN venue_owners vo ON vo.venue_id = v.id
         JOIN cities c ON c.id = v.city_id
         JOIN v_venue_scores vs ON vs.venue_id = v.id
-        WHERE vo.user_id = $1;
+        WHERE vo.user_id = $1 AND vo.is_active AND v.is_active;
     """)
 
     data = await conn.fetchval(query, user['id'])

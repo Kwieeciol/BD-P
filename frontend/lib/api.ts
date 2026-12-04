@@ -18,6 +18,9 @@ const ERROR_MESSAGES: Record<string, string> = {
   DISPLAY_NAME_TAKEN: "Ta nazwa użytkownika jest już zajęta.",
   REVIEW_EXISTS: "Masz już opinię o tym lokalu.",
   VALIDATION_ERROR: "Sprawdź poprawność wprowadzonych danych.",
+  REPORT_ALREADY_RESOLVED: "To zgłoszenie zostało już rozpatrzone.",
+  OWNER_EXISTS: "Ten użytkownik jest już właścicielem tego lokalu.",
+  REPORT_EXISTS: "Ta opinia została już przez Ciebie zgłoszona.",
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -57,7 +60,12 @@ export type Paginated<T> = {
   total: number
 }
 
-export type City = { id: number; name: string; voivodeship: string; count: number }
+export type City = {
+  id: number
+  name: string
+  voivodeship: string
+  count: number
+}
 
 export type RankingItem = {
   rank: number
@@ -85,9 +93,28 @@ export type Venue = {
   has_enough_reviews: boolean
   category_averages: Partial<Record<keyof Scores, number | null>>
   is_open_now: boolean
-  opening_hours: { day_of_week: number; open_time: string; close_time: string }[]
+  opening_hours: {
+    day_of_week: number
+    open_time: string
+    close_time: string
+  }[]
   menu: { id: number; name: string; price: string }[]
+  can_edit: boolean
 }
+
+// Index = day_of_week from the backend (0 = Sunday).
+export const DAYS = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"]
+export const DAY_NAMES = [
+  "Niedziela",
+  "Poniedziałek",
+  "Wtorek",
+  "Środa",
+  "Czwartek",
+  "Piątek",
+  "Sobota",
+]
+
+export type Badge = { id: number; name: string; description: string }
 
 export type Review = {
   id: number

@@ -4,31 +4,45 @@ import * as React from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 
-import { api, CATEGORIES, type Paginated, type Review, type Venue } from "@/lib/api"
+import {
+  api,
+  CATEGORIES,
+  DAYS,
+  type Paginated,
+  type Review,
+  type Venue,
+} from "@/lib/api"
+import { ReviewCard } from "@/components/review-card"
 import { ReviewForm } from "@/components/review-form"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { buttonVariants } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
-
-const DAYS = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"]
 
 export default function VenuePage() {
   const { id } = useParams<{ id: string }>()
   const [venue, setVenue] = React.useState<Venue | null>(null)
   const [reviews, setReviews] = React.useState<Review[]>([])
+  const [sort, setSort] = React.useState("newest")
   const [error, setError] = React.useState<string | null>(null)
 
   const load = React.useCallback(() => {
     api<Venue>(`/venues/${id}`)
       .then(setVenue)
       .catch((e) => setError(e.message))
-    api<Paginated<Review>>(`/venues/${id}/reviews?page_size=50`)
+    api<Paginated<Review>>(`/venues/${id}/reviews?page_size=50&sort=${sort}`)
       .then((d) => setReviews(d.items))
       .catch(() => {})
-  }, [id])
+  }, [id, sort])
 
   React.useEffect(load, [load])
 
@@ -56,6 +70,18 @@ export default function VenuePage() {
           </Badge>
         </div>
         <p className="text-muted-foreground">{venue.address}</p>
+        {venue.can_edit && (
+          <Link
+            href={`/venues/${venue.id}/edit`}
+            className={buttonVariants({
+              variant: "outline",
+              size: "sm",
+              className: "mt-2 w-fit",
+            })}
+          >
+            Edytuj godziny i menu
+          </Link>
+        )}
       </div>
 
       <div className="grid gap-4 sm:grid-cols-3">
@@ -65,7 +91,7 @@ export default function VenuePage() {
           </CardHeader>
           <CardContent className="flex flex-col gap-1 text-sm">
             <div className="flex justify-between font-medium">
-              <span>Indeks kebaba</span>
+              <span>Kebab Index</span>
               <span>{venue.has_enough_reviews ? venue.kebab_index : "–"}</span>
             </div>
             {CATEGORIES.map((c) => (
@@ -86,7 +112,9 @@ export default function VenuePage() {
             )}
             {venue.opening_hours.map((h) => (
               <div key={h.day_of_week} className="flex justify-between">
-                <span className="text-muted-foreground">{DAYS[h.day_of_week]}</span>
+                <span className="text-muted-foreground">
+                  {DAYS[h.day_of_week]}
+                </span>
                 <span>
                   {h.open_time}–{h.close_time}
                 </span>
@@ -117,33 +145,37 @@ export default function VenuePage() {
       <Separator />
 
       <div className="flex flex-col gap-3">
-        <h2 className="font-heading text-xl font-semibold">
-          Opinie ({venue.review_count})
-        </h2>
+        <div className="flex items-center justify-between gap-4">
+          <h2 className="font-heading text-xl font-semibold">
+            Opinie ({venue.review_count})
+          </h2>
+          <NativeSelect
+            size="sm"
+            aria-label="Sortowanie opinii"
+            value={sort}
+            onChange={(e) => setSort(e.target.value)}
+          >
+            <NativeSelectOption value="newest">Najnowsze</NativeSelectOption>
+            <NativeSelectOption value="highest">
+              Najwyżej oceniane
+            </NativeSelectOption>
+            <NativeSelectOption value="lowest">
+              Najniżej oceniane
+            </NativeSelectOption>
+          </NativeSelect>
+        </div>
         {reviews.length === 0 ? (
           <Empty>
             <EmptyHeader>
               <EmptyTitle>Brak opinii</EmptyTitle>
+              <EmptyDescription>
+                Ten lokal nie ma jeszcze ocen.
+              </EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (
           reviews.map((r) => (
-            <Card key={r.id}>
-              <CardHeader>
-                <CardTitle className="flex items-center justify-between">
-                  <span>{r.author.display_name}</span>
-                  <Badge variant="secondary">{r.average} / 5</Badge>
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-2 text-sm">
-                {r.comment && <p>{r.comment}</p>}
-                <p className="text-xs text-muted-foreground">
-                  {CATEGORIES.map((c) => `${c.label} ${r.scores[c.key]}`).join(" · ")}
-                  {" · "}
-                  {new Date(r.created_at).toLocaleDateString("pl-PL")}
-                </p>
-              </CardContent>
-            </Card>
+            <ReviewCard key={r.id} review={r} onDeleted={load} />
           ))
         )}
       </div>

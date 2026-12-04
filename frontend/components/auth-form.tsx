@@ -16,7 +16,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field"
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 
@@ -66,7 +71,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
         <CardHeader>
           <CardTitle>{isRegister ? "Załóż konto" : "Zaloguj się"}</CardTitle>
           <CardDescription>
-            {isRegister ? "Zarejestruj się, aby oceniać kebaby." : "Witaj ponownie."}
+            {isRegister
+              ? "Zarejestruj się, aby oceniać kebaby."
+              : "Witaj ponownie."}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -77,7 +84,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
             </Field>
             {isRegister && (
               <Field>
-                <FieldLabel htmlFor="display_name">Nazwa użytkownika</FieldLabel>
+                <FieldLabel htmlFor="display_name">
+                  Nazwa użytkownika
+                </FieldLabel>
                 <Input
                   id="display_name"
                   name="display_name"
@@ -86,7 +95,9 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
                   maxLength={50}
                   pattern="[A-Za-z0-9_]+"
                 />
-                <FieldDescription>Litery, cyfry i podkreślenia.</FieldDescription>
+                <FieldDescription>
+                  Litery, cyfry i podkreślenia.
+                </FieldDescription>
               </Field>
             )}
             <Field>
@@ -113,7 +124,10 @@ export function AuthForm({ mode }: { mode: "login" | "register" }) {
           </Button>
           <p className="text-sm text-muted-foreground">
             {isRegister ? "Masz już konto? " : "Nie masz konta? "}
-            <Link href={isRegister ? "/login" : "/register"} className="underline">
+            <Link
+              href={isRegister ? "/login" : "/register"}
+              className="underline"
+            >
               {isRegister ? "Zaloguj się" : "Zarejestruj się"}
             </Link>
           </p>

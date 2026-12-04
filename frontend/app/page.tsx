@@ -5,7 +5,13 @@ import Link from "next/link"
 
 import { api, plural, type City, type Paginated } from "@/lib/api"
 import { Badge } from "@/components/ui/badge"
-import { Card, CardDescription, CardHeader, CardTitle, CardAction } from "@/components/ui/card"
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+  CardAction,
+} from "@/components/ui/card"
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty"
 import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -60,7 +66,9 @@ export default function HomePage() {
                   <CardTitle>{c.name}</CardTitle>
                   <CardDescription>{c.voivodeship}</CardDescription>
                   <CardAction>
-                    <Badge variant="secondary">{plural(c.count, "lokal", "lokale", "lokali")}</Badge>
+                    <Badge variant="secondary">
+                      {plural(c.count, "lokal", "lokale", "lokali")}
+                    </Badge>
                   </CardAction>
                 </CardHeader>
               </Card>
