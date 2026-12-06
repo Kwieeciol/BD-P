@@ -32,6 +32,9 @@ export function SiteHeader() {
                   Panel administratora
                 </Link>
               )}
+              <Link href="/venues/new" className={ghost}>
+                Dodaj lokal
+              </Link>
               <Link href="/profile" className={ghost}>
                 {user.display_name}
               </Link>

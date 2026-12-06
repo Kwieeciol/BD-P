@@ -12,6 +12,7 @@ import {
   type Review,
   type Venue,
 } from "@/lib/api"
+import { Pager } from "@/components/pager"
 import { ReviewCard } from "@/components/review-card"
 import { ReviewForm } from "@/components/review-form"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -28,21 +29,30 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 
+const REVIEWS_PAGE_SIZE = 10
+
 export default function VenuePage() {
   const { id } = useParams<{ id: string }>()
   const [venue, setVenue] = React.useState<Venue | null>(null)
   const [reviews, setReviews] = React.useState<Review[]>([])
   const [sort, setSort] = React.useState("newest")
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState(0)
   const [error, setError] = React.useState<string | null>(null)
 
   const load = React.useCallback(() => {
     api<Venue>(`/venues/${id}`)
       .then(setVenue)
       .catch((e) => setError(e.message))
-    api<Paginated<Review>>(`/venues/${id}/reviews?page_size=50&sort=${sort}`)
-      .then((d) => setReviews(d.items))
+    api<Paginated<Review>>(
+      `/venues/${id}/reviews?page=${page}&page_size=${REVIEWS_PAGE_SIZE}&sort=${sort}`
+    )
+      .then((d) => {
+        setReviews(d.items)
+        setTotal(d.total)
+      })
       .catch(() => {})
-  }, [id, sort])
+  }, [id, sort, page])
 
   React.useEffect(load, [load])
 
@@ -153,7 +163,10 @@ export default function VenuePage() {
             size="sm"
             aria-label="Sortowanie opinii"
             value={sort}
-            onChange={(e) => setSort(e.target.value)}
+            onChange={(e) => {
+              setPage(1)
+              setSort(e.target.value)
+            }}
           >
             <NativeSelectOption value="newest">Najnowsze</NativeSelectOption>
             <NativeSelectOption value="highest">
@@ -178,6 +191,12 @@ export default function VenuePage() {
             <ReviewCard key={r.id} review={r} onDeleted={load} />
           ))
         )}
+        <Pager
+          page={page}
+          total={total}
+          pageSize={REVIEWS_PAGE_SIZE}
+          onChange={setPage}
+        />
       </div>
     </div>
   )

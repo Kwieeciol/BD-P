@@ -12,6 +12,7 @@ from utils import get_conn, PaginationResponse
 from fastapi import APIRouter, Query, Depends, Path
 from security import get_optional_user, TokenUser, get_current_user
 from pydantic import BaseModel, Field, field_validator, model_validator
+from routers.admin import AdminVenueCreate, AdminVenueOut
 
 router = APIRouter(prefix='/venues', tags=['venues'])
 WARSAW_TIMEZONE = ZoneInfo('Europe/Warsaw')
@@ -806,3 +807,50 @@ async def delete_menu_item(
         raise ApiError(
             404, 'NOT_FOUND', f'Menu item {item_id} not found in venue {venue_id}.'
         )
+
+
+@router.post(
+    '',
+    status_code=201,
+    response_model=AdminVenueOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def create_own_venue(
+    payload: AdminVenueCreate,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(get_current_user),
+):
+    """Any logged-in user can add their own venue and becomes its owner
+    (a plain user is promoted to the owner role)."""
+    async with conn.transaction():
+        result = await conn.fetchrow(
+            'SELECT * FROM admin_add_venue($1::int, $2::text, $3::text, $4::numeric, $5::numeric);',
+            payload.city_id,
+            payload.name,
+            payload.address,
+            payload.latitude,
+            payload.longitude,
+        )
+        if result is None or result['status'] == 'city_not_found':
+            raise ApiError(
+                422,
+                'VALIDATION_ERROR',
+                'Request body is invalid.',
+                [
+                    {
+                        'field': 'city_id',
+                        'message': f'City {payload.city_id} does not exist.',
+                    }
+                ],
+            )
+        venue = json.loads(result['data'])
+        await conn.fetchrow(
+            'SELECT * FROM admin_add_venue_owner($1::int, $2::int);',
+            user['id'],
+            venue['id'],
+        )
+    return venue

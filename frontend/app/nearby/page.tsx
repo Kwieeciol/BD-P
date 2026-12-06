@@ -5,6 +5,7 @@ import Link from "next/link"
 import { LocateFixedIcon } from "lucide-react"
 
 import { api, type Paginated } from "@/lib/api"
+import { PAGE_SIZE, Pager } from "@/components/pager"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -48,9 +49,21 @@ export default function NearbyPage() {
     lat: number
     lng: number
   } | null>(null)
-  const [radius, setRadius] = React.useState(2)
-  const [sort, setSort] = React.useState("distance")
+  const [radius, setRadiusValue] = React.useState(2)
+  const [sort, setSortValue] = React.useState("distance")
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState(0)
   const [venues, setVenues] = React.useState<OpenVenue[] | null>(null)
+
+  // Changing a filter starts again from the first page.
+  const setRadius = (r: number) => {
+    setPage(1)
+    setRadiusValue(r)
+  }
+  const setSort = (s: string) => {
+    setPage(1)
+    setSortValue(s)
+  }
   const [locating, setLocating] = React.useState(false)
   const [error, setError] = React.useState<string | null>(null)
 
@@ -64,6 +77,7 @@ export default function NearbyPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setLocating(false)
+        setPage(1)
         setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude })
       },
       () => {
@@ -82,12 +96,16 @@ export default function NearbyPage() {
       lng: String(coords.lng),
       radius_km: String(radius),
       sort,
-      page_size: "50",
+      page: String(page),
+      page_size: String(PAGE_SIZE),
     })
     api<Paginated<OpenVenue>>(`/venues/open-now?${params}`)
-      .then((d) => setVenues(d.items))
+      .then((d) => {
+        setVenues(d.items)
+        setTotal(d.total)
+      })
       .catch((e) => setError(e.message))
-  }, [coords, radius, sort])
+  }, [coords, radius, sort, page])
 
   const nextRadius = RADII.find((r) => r > radius)
 
@@ -197,6 +215,7 @@ export default function NearbyPage() {
               </Card>
             </Link>
           ))}
+          <Pager page={page} total={total} onChange={setPage} />
         </div>
       )}
     </div>

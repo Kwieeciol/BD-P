@@ -4,6 +4,7 @@ import * as React from "react"
 import Link from "next/link"
 
 import { api, type Paginated } from "@/lib/api"
+import { PAGE_SIZE, Pager } from "@/components/pager"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -43,17 +44,26 @@ const STATUS_LABELS: Record<string, string> = {
 export function ReportsTab() {
   const [status, setStatus] = React.useState("pending")
   const [reports, setReports] = React.useState<Report[]>([])
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState(0)
   const [error, setError] = React.useState<string | null>(null)
 
   const load = React.useCallback(() => {
-    api<Paginated<Report>>(`/admin/reports?status=${status}&page_size=100`)
+    api<Paginated<Report>>(
+      `/admin/reports?status=${status}&page=${page}&page_size=${PAGE_SIZE}`
+    )
       .then((d) => {
         setReports(d.items)
+        setTotal(d.total)
         setError(null)
       })
       // The backend answers 404 when there are no reports at all.
-      .catch((e) => (e.status === 404 ? setReports([]) : setError(e.message)))
-  }, [status])
+      .catch((e) => {
+        if (e.status !== 404) return setError(e.message)
+        setReports([])
+        setTotal(0)
+      })
+  }, [status, page])
 
   React.useEffect(load, [load])
 
@@ -78,7 +88,10 @@ export function ReportsTab() {
         <NativeSelect
           aria-label="Status zgłoszeń"
           value={status}
-          onChange={(e) => setStatus(e.target.value)}
+          onChange={(e) => {
+            setPage(1)
+            setStatus(e.target.value)
+          }}
         >
           {Object.entries(STATUS_LABELS).map(([value, label]) => (
             <NativeSelectOption key={value} value={value}>
@@ -162,6 +175,7 @@ export function ReportsTab() {
           </TableBody>
         </Table>
       )}
+      <Pager page={page} total={total} onChange={setPage} />
     </div>
   )
 }

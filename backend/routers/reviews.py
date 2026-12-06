@@ -82,7 +82,6 @@ async def report_review(
             ),
             int(review_id),
         )
-        print(author_id, 'test')
 
         if author_id is None:
             raise ApiError(404, 'NOT_FOUND', f'Review {review_id} not found.')

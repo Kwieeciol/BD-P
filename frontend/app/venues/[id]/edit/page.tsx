@@ -185,8 +185,15 @@ function MenuRow({
         value={price}
         onChange={(e) => setPrice(e.target.value)}
       />
-      <Button size="sm" variant="outline" disabled={!dirty} onClick={save}>
-        Zapisz
+      {/* Each item saves on its own; the button only wakes up after a change. */}
+      <Button
+        size="sm"
+        variant={dirty ? "default" : "ghost"}
+        disabled={!dirty}
+        onClick={save}
+        className="w-20"
+      >
+        {dirty ? "Zapisz" : "Zapisano"}
       </Button>
       <Button size="sm" variant="destructive" onClick={remove}>
         Usuń
@@ -233,6 +240,10 @@ function MenuCard({ venueId }: { venueId: number }) {
     <Card>
       <CardHeader>
         <CardTitle>Menu</CardTitle>
+        <CardDescription>
+          Nowa pozycja zapisuje się od razu po kliknięciu „Dodaj”. Aby zmienić
+          istniejącą, popraw nazwę lub cenę i kliknij „Zapisz”.
+        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {items?.length === 0 && (

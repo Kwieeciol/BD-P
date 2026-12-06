@@ -13,9 +13,10 @@ import {
 import { useAuth } from "@/hooks/use-auth"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardFooter,
@@ -166,11 +167,19 @@ function MyVenuesCard() {
       <CardHeader>
         <CardTitle>Moje lokale</CardTitle>
         <CardDescription>Lokale, którymi zarządzasz.</CardDescription>
+        <CardAction>
+          <Link
+            href="/venues/new"
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Dodaj lokal
+          </Link>
+        </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-2 text-sm">
         {venues?.length === 0 && (
           <span className="text-muted-foreground">
-            Nie masz przypisanych lokali.
+            Nie masz jeszcze lokali. Prowadzisz kebab? Dodaj go!
           </span>
         )}
         {venues?.map((v) => (
@@ -267,7 +276,7 @@ export default function ProfilePage() {
         </CardContent>
       </Card>
 
-      {(me.role === "owner" || me.role === "admin") && <MyVenuesCard />}
+      <MyVenuesCard />
 
       <ProfileForm me={me} onSaved={load} />
     </div>

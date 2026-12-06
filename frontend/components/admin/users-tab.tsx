@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { api, type Paginated } from "@/lib/api"
+import { PAGE_SIZE, Pager } from "@/components/pager"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -36,18 +37,24 @@ const ROLE_LABELS: Record<string, string> = {
 export function UsersTab({ currentUserId }: { currentUserId: number }) {
   const [q, setQ] = React.useState("")
   const [users, setUsers] = React.useState<AdminUser[]>([])
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState(0)
   const [error, setError] = React.useState<string | null>(null)
 
   const load = React.useCallback(() => {
-    const params = new URLSearchParams({ page_size: "100" })
+    const params = new URLSearchParams({
+      page: String(page),
+      page_size: String(PAGE_SIZE),
+    })
     if (q.trim()) params.set("q", q.trim())
     api<Paginated<AdminUser>>(`/admin/users?${params}`)
       .then((d) => {
         setUsers(d.items)
+        setTotal(d.total)
         setError(null)
       })
       .catch((e) => setError(e.message))
-  }, [q])
+  }, [q, page])
 
   React.useEffect(() => {
     const t = setTimeout(load, 250)
@@ -75,7 +82,10 @@ export function UsersTab({ currentUserId }: { currentUserId: number }) {
         placeholder="Szukaj po e-mailu lub nazwie..."
         aria-label="Szukaj użytkowników"
         value={q}
-        onChange={(e) => setQ(e.target.value)}
+        onChange={(e) => {
+          setPage(1)
+          setQ(e.target.value)
+        }}
       />
       {error && (
         <Alert variant="destructive">
@@ -142,6 +152,7 @@ export function UsersTab({ currentUserId }: { currentUserId: number }) {
           })}
         </TableBody>
       </Table>
+      <Pager page={page} total={total} onChange={setPage} />
     </div>
   )
 }

@@ -34,8 +34,16 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       ...init.headers,
     },
   })
-  if (res.status === 401 && token) {
-    // Token expired or invalid: log out and retry the request without it.
+  const inactive =
+    res.status === 403 &&
+    (await res
+      .clone()
+      .json()
+      .then((b) => b?.error?.code === "ACCOUNT_INACTIVE")
+      .catch(() => false))
+  if ((res.status === 401 || inactive) && token) {
+    // Token expired, invalid or its account deactivated: log out and retry
+    // the request without it.
     localStorage.removeItem("token")
     localStorage.removeItem("user")
     window.dispatchEvent(new Event("auth-change"))
@@ -44,10 +52,14 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => null)
     const code: string | undefined = body?.error?.code
-    throw new ApiError(
-      res.status,
+    let message =
       (code && ERROR_MESSAGES[code]) ?? "Coś poszło nie tak. Spróbuj ponownie."
-    )
+    // Validation errors carry per-field explanations (from the backend, in English).
+    const details: { message: string }[] = body?.error?.details ?? []
+    if (code === "VALIDATION_ERROR" && details.length > 0) {
+      message += " " + details.map((d) => d.message).join(" ")
+    }
+    throw new ApiError(res.status, message)
   }
   if (res.status === 204) return undefined as T
   return res.json()

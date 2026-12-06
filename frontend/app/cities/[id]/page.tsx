@@ -5,6 +5,7 @@ import Link from "next/link"
 import { useParams } from "next/navigation"
 
 import { api, CATEGORIES, type Paginated, type RankingItem } from "@/lib/api"
+import { PAGE_SIZE, Pager } from "@/components/pager"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -33,6 +34,7 @@ type Ranking = Paginated<RankingItem> & {
 type CategoryRanking = {
   city: { id: number; name: string }
   min_reviews: number
+  total: number
   items: {
     rank: number
     venue: { id: number; name: string; address: string }
@@ -59,14 +61,17 @@ export default function CityPage() {
     min_reviews: number
   } | null>(null)
   const [rows, setRows] = React.useState<Row[] | null>(null)
+  const [page, setPage] = React.useState(1)
+  const [total, setTotal] = React.useState(0)
   const [error, setError] = React.useState<string | null>(null)
 
   React.useEffect(() => {
+    const paging = `city_id=${id}&page=${page}&page_size=${PAGE_SIZE}`
     const request = category
-      ? api<CategoryRanking>(
-          `/rankings/categories/${category}?city_id=${id}&page_size=100`
-        ).then((d) => {
+      ? api<CategoryRanking>(`/rankings/categories/${category}?${paging}`).then(
+          (d) => {
           setCity({ name: d.city.name, min_reviews: d.min_reviews })
+          setTotal(d.total)
           return d.items.map<Row>((i) => ({
             rank: i.rank,
             venue: i.venue,
@@ -75,8 +80,9 @@ export default function CityPage() {
             review_count: i.review_count,
           }))
         })
-      : api<Ranking>(`/rankings?city_id=${id}&page_size=100`).then((d) => {
+      : api<Ranking>(`/rankings?${paging}`).then((d) => {
           setCity({ name: d.city.name, min_reviews: d.min_reviews })
+          setTotal(d.total)
           return d.items.map<Row>((i) => ({
             rank: i.has_enough_reviews ? i.rank : null,
             venue: i.venue,
@@ -85,7 +91,7 @@ export default function CityPage() {
           }))
         })
     request.then(setRows).catch((e) => setError(e.message))
-  }, [id, category])
+  }, [id, category, page])
 
   if (error)
     return (
@@ -119,6 +125,7 @@ export default function CityPage() {
           value={category}
           onChange={(e) => {
             setRows(null)
+            setPage(1)
             setCategory(e.target.value)
           }}
         >
@@ -189,6 +196,14 @@ export default function CityPage() {
           </TableBody>
         </Table>
       )}
+      <Pager
+        page={page}
+        total={total}
+        onChange={(p) => {
+          setRows(null)
+          setPage(p)
+        }}
+      />
     </div>
   )
 }
