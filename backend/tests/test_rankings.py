@@ -5,14 +5,13 @@ from tests.helpers import assert_error
 
 @pytest.fixture
 async def ranked(make_user, make_review, venue_id, city_id):
-    """Two Wrocław venues with 5 reviews each; the rest stay unranked."""
     best = await venue_id('Złoty Rożen')
     good = await venue_id('Sos i Mięso')
     for _ in range(5):
         author = await make_user()
         await make_review(author, best, (5, 5, 5, 5, 4))
         await make_review(author, good, (2, 4, 3, 3, 3))
-    # Not enough reviews to be ranked, even though the scores are perfect.
+
     await make_review(await make_user(), await venue_id('Rollo Bros'))
     return {'city': await city_id('Wrocław'), 'best': best, 'good': good}
 

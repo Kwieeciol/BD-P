@@ -766,3 +766,99 @@ async def test_delete_menu_item_venue_not_found(client, admin, menu_item):
     )
 
     assert_error(r, 404, 'NOT_FOUND')
+
+
+# --- user creates own venue (POST /venues) -----------------------------------
+
+OWN_VENUE = {
+    'name': 'Kebab u Ani',
+    'address': 'Testowa 1',
+    'latitude': 51.1,
+    'longitude': 17.03,
+}
+
+
+async def test_create_own_venue_makes_user_owner(client, user, city_id):
+    wroclaw = await city_id('Wrocław')
+
+    r = await client.post(
+        '/venues', headers=user['headers'], json={**OWN_VENUE, 'city_id': wroclaw}
+    )
+
+    assert r.status_code == 201, r.text
+    body = r.json()
+    assert body['city'] == {'id': wroclaw, 'name': 'Wrocław'}
+    assert body['name'] == 'Kebab u Ani'
+    assert body['kebab_index'] == 0
+    assert body['has_enough_reviews'] is False
+
+    me = await client.get('/users/me', headers=user['headers'])
+    assert me.json()['role'] == 'owner'
+    venues = await client.get('/users/me/venues', headers=user['headers'])
+    assert [v['id'] for v in venues.json()['items']] == [body['id']]
+    details = await client.get(f'/venues/{body["id"]}', headers=user['headers'])
+    assert details.json()['can_edit'] is True
+
+
+async def test_create_own_venue_keeps_admin_role(client, admin, city_id):
+    r = await client.post(
+        '/venues',
+        headers=admin['headers'],
+        json={**OWN_VENUE, 'city_id': await city_id('Wrocław')},
+    )
+
+    assert r.status_code == 201, r.text
+    me = await client.get('/users/me', headers=admin['headers'])
+    assert me.json()['role'] == 'admin'
+
+
+async def test_create_own_venue_requires_login(client):
+    r = await client.post('/venues', json={**OWN_VENUE, 'city_id': 1})
+
+    assert_error(r, 401, 'UNAUTHORIZED')
+
+
+async def test_create_own_venue_inactive_account(client, make_user):
+    inactive = await make_user(is_active=False)
+
+    r = await client.post(
+        '/venues', headers=inactive['headers'], json={**OWN_VENUE, 'city_id': 1}
+    )
+
+    assert_error(r, 403, 'ACCOUNT_INACTIVE')
+
+
+async def test_create_own_venue_unknown_city_creates_nothing(client, user, db):
+    before = await db.fetchval('SELECT count(*) FROM venues')
+
+    r = await client.post(
+        '/venues', headers=user['headers'], json={**OWN_VENUE, 'city_id': 9999}
+    )
+
+    error = assert_error(r, 422, 'VALIDATION_ERROR')
+    assert error['details'] == [
+        {'field': 'city_id', 'message': 'City 9999 does not exist.'}
+    ]
+    assert await db.fetchval('SELECT count(*) FROM venues') == before
+    me = await client.get('/users/me', headers=user['headers'])
+    assert me.json()['role'] == 'user'
+
+
+@pytest.mark.parametrize(
+    'override, field',
+    [
+        ({'latitude': 91}, 'latitude'),
+        ({'longitude': -181}, 'longitude'),
+        ({'name': 'X'}, 'name'),
+        ({'address': '  ab  '}, 'address'),
+        ({'city_id': 0}, 'city_id'),
+        ({'extra': 1}, 'extra'),
+    ],
+)
+async def test_create_own_venue_validation(client, user, override, field):
+    r = await client.post(
+        '/venues', headers=user['headers'], json={**OWN_VENUE, 'city_id': 1, **override}
+    )
+
+    error = assert_error(r, 422, 'VALIDATION_ERROR')
+    assert error['details'][0]['field'] == field

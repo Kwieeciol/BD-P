@@ -2,7 +2,7 @@ import pytest
 
 from tests.helpers import assert_error
 
-REASON = {'reason': 'Offensive language in the comment.'}
+REASON = {'reason': 'Spam, user creates unfair competition.'}
 
 
 @pytest.fixture

@@ -53,7 +53,6 @@ def _capture(database: str, sql: str) -> psycopg.Error:
 
 @pytest.fixture(scope='module')
 def db_errors(database):
-    """Real psycopg errors, so the handlers see genuine diagnostics."""
     return {
         'unique_email': _capture(
             database,

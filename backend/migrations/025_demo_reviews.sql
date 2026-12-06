@@ -1,9 +1,5 @@
 -- depends: 024_opole
 
--- Demo data so rankings, category rankings and badges are visible.
--- Six demo accounts (password for all: demo12345) each review every venue
--- in Wrocław and Opole, so every venue there gets 6 reviews (>= 5 needed).
-
 INSERT INTO users (role_id, email, password_hash, display_name)
 SELECT
     (
@@ -33,9 +29,6 @@ WHERE
         WHERE p.user_id = u.id
     );
 
--- Reviews go through sp_add_review, so scores and badges are saved exactly
--- as for a real review. Scores are deterministic: each venue has a base
--- quality, varied a little per category and per reviewer.
 DO $$
 DECLARE
     u RECORD;
@@ -70,7 +63,7 @@ BEGIN
                 SELECT 1 FROM reviews AS r WHERE r.user_id = u.id AND r.venue_id = v.id
             );
 
-            v_base := 2 + (v.k * 7) % 4;  -- 2..5, differs between venues
+            v_base := 2 + (v.k * 7) % 4;
             SELECT array_agg(
                 LEAST(5, GREATEST(1, v_base + ((v.k + cat * 3 + u.n * 2) % 3) - 1))
                 ORDER BY cat

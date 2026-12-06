@@ -21,7 +21,6 @@ def _test_database_url() -> str:
     return urlunsplit(base._replace(path=base.path + '_test'))
 
 
-# Must be set before server/security are imported (load_dotenv never overrides).
 TEST_DATABASE_URL = _test_database_url()
 os.environ['DATABASE_URL'] = TEST_DATABASE_URL
 os.environ.setdefault('JWT_SECRET', _env.get('JWT_SECRET') or 'test-secret')
@@ -33,6 +32,8 @@ from yoyo import get_backend, read_migrations  # type: ignore[import-untyped]  #
 from server import app  # noqa: E402
 from utils import get_conn  # noqa: E402
 from security import create_access_token, hash_password  # noqa: E402
+
+DEMO_MIGRATIONS = {'024_opole', '025_demo_reviews'}
 
 PASSWORD = 'secret-password'
 PASSWORD_HASH = hash_password(PASSWORD)
@@ -53,6 +54,8 @@ def database() -> str:
 
     backend = get_backend(TEST_DATABASE_URL)
     migrations = read_migrations(str(ROOT / 'migrations'))
+
+    migrations = migrations.filter(lambda m: m.id not in DEMO_MIGRATIONS)
     with backend.lock():
         backend.apply_migrations(backend.to_apply(migrations))
     return TEST_DATABASE_URL
@@ -60,7 +63,6 @@ def database() -> str:
 
 @pytest.fixture
 async def db(database: str) -> AsyncGenerator[asyncpg.Connection]:
-    """A connection whose changes are rolled back after each test."""
     conn = await asyncpg.connect(database)
     tx = conn.transaction()
     await tx.start()
@@ -145,7 +147,6 @@ def city_id(db: asyncpg.Connection) -> Callable[[str], Awaitable[int]]:
 async def owner(
     make_user: MakeUser, db: asyncpg.Connection, venue_id
 ) -> dict[str, Any]:
-    """An owner of 'Złoty Rożen'."""
     owner = await make_user('owner')
     owner['venue_id'] = await venue_id('Złoty Rożen')
     owner['link_id'] = await db.fetchval(

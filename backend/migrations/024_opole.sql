@@ -37,7 +37,6 @@ FROM (
 ) AS h (name, open_time, close_time)
 INNER JOIN venues AS v ON h.name = v.name
 CROSS JOIN generate_series(0, 6) AS d (day)
--- Piastowski Döner is closed on Sundays (0 = niedziela).
 WHERE NOT (h.name = 'Piastowski Döner' AND d.day = 0);
 
 INSERT INTO menu_items (venue_id, name, price)

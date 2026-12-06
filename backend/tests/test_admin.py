@@ -2,12 +2,11 @@ import pytest
 
 from tests.helpers import assert_error
 
-REASON = 'Spam, this is an advert.'
+REASON = 'Spam'
 
 
 @pytest.fixture
 async def reported(db, make_user, make_review, venue_id):
-    """A review with two pending reports from two different users."""
     author = await make_user()
     review_id = await make_review(author, await venue_id('Złoty Rożen'), comment='Buy!')
     reporters = [await make_user(), await make_user()]
@@ -46,9 +45,6 @@ async def test_admin_endpoints_require_admin(client, user, owner, method, url):
     for account in (user, owner):
         r = await client.request(method, url, headers=account['headers'], json={})
         assert_error(r, 403, 'FORBIDDEN')
-
-
-# --- reports -----------------------------------------------------------------
 
 
 async def test_list_pending_reports(client, admin, reported):
@@ -199,9 +195,6 @@ async def test_resolve_report_validation(client, admin, reported, payload):
     assert_error(r, 422, 'VALIDATION_ERROR')
 
 
-# --- users -------------------------------------------------------------------
-
-
 async def test_list_users(client, admin, user, owner, make_review, venue_id):
     await make_review(user, await venue_id('Rollo Bros'))
 
@@ -333,9 +326,6 @@ async def test_update_user_validation(client, admin, user, payload, message):
     assert error['details'][0]['message'] == message
 
 
-# --- venues ------------------------------------------------------------------
-
-
 VENUE = {
     'name': '  Kebab E  ',
     'address': ' Kuźnicza 10 ',
@@ -398,9 +388,6 @@ async def test_add_venue_validation(client, admin, override, field):
 
     error = assert_error(r, 422, 'VALIDATION_ERROR')
     assert error['details'][0]['field'] == field
-
-
-# --- venue owners ------------------------------------------------------------
 
 
 async def test_add_venue_owner_promotes_user(client, admin, user, venue_id):
