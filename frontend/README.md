@@ -121,8 +121,9 @@ WF.15
 Rozszerzenie poza wymagania z etapu 1: zalogowany użytkownik może sam dodać swój lokal i
 zostaje jego właścicielem.
 
-- Miasto, nazwa, adres i współrzędne. Współrzędne można wpisać albo pobrać przyciskiem
-  „Użyj mojej lokalizacji”.
+- Miasto, nazwa, adres i współrzędne. Współrzędne można wpisać, ustalić z adresu
+  przyciskiem „Ustal z adresu” (OpenStreetMap, przez backend) albo pobrać przyciskiem
+  „Użyj mojej lokalizacji”. Ten sam przycisk „Ustal z adresu” jest w panelu administratora.
 - Po zapisaniu od razu otwiera się edycja lokalu, żeby ustawić godziny i menu.
 
 ### Edycja lokalu – `/venues/{id}/edit`

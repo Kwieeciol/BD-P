@@ -70,6 +70,10 @@
             "summary": "Add my own venue",
             "description": "Any logged-in user can add their own venue and becomes its owner in the same transaction (functions `admin_add_venue` and `admin_add_venue_owner`). A plain user is promoted to the `owner` role; admins keep their role.\n\n- `city_id` must be an existing city (**422** otherwise, and nothing is saved).\n- Name 2\u2013150 and address 3\u2013255 characters, trimmed.\n- `latitude` \u221290\u202690 and `longitude` \u2212180\u2026180, at most 6 decimal places.\n\nThe new venue has no opening hours yet, so it does not show up in the open-now search until the owner sets them."
         },
+        "GET /geocode": {
+            "summary": "Coordinates from an address",
+            "description": "Looks up `address` in the city `city_id` with OpenStreetMap Nominatim and returns its `latitude` and `longitude` (6 decimal places) plus the full address found. Logged-in users only.\n\n- A leading `ul.` is dropped, since Nominatim finds nothing with it.\n- At most one request per second goes to Nominatim, as its usage policy requires.\n- **404** `ADDRESS_NOT_FOUND` when nothing matches, **422** for an unknown city, **503** `GEOCODER_UNAVAILABLE` when Nominatim does not answer."
+        },
         "GET /rankings": {
             "summary": "City ranking",
             "description": "Venues of a city ranked by Kebab Index (view `v_city_ranking`).\n\n- Venues with fewer than 5 reviews share the last place and have `has_enough_reviews: false`.\n- Equal scores share a rank (1, 2, 2, 4).\n- `include_unranked=false` hides venues without enough reviews."

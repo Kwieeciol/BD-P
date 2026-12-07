@@ -23,7 +23,8 @@ deps = [
     'python-dotenv==1.2.4',
     'pwdlib[argon2]',
     'pyjwt==2.15.1',
-    'scalar-fastapi==1.9.1'
+    'scalar-fastapi==1.9.1',
+    'httpx==0.28.1',
 ]
 dev = [
     'devtools==0.12.2',
@@ -37,7 +38,6 @@ test = [
     'pytest==9.2.0',
     'pytest-asyncio==1.4.1.post1',
     'coverage==7.17.1',
-    'httpx==0.28.1',
     {include-group = 'deps'},
 ]
 

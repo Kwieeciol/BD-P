@@ -7,7 +7,6 @@ export class ApiError extends Error {
   }
 }
 
-// Backend error codes -> Polish messages shown to the user.
 const ERROR_MESSAGES: Record<string, string> = {
   INVALID_CREDENTIALS: "Nieprawidłowy e-mail lub hasło.",
   UNAUTHORIZED: "Sesja wygasła. Zaloguj się ponownie.",
@@ -21,6 +20,10 @@ const ERROR_MESSAGES: Record<string, string> = {
   REPORT_ALREADY_RESOLVED: "To zgłoszenie zostało już rozpatrzone.",
   OWNER_EXISTS: "Ten użytkownik jest już właścicielem tego lokalu.",
   REPORT_EXISTS: "Ta opinia została już przez Ciebie zgłoszona.",
+  ADDRESS_NOT_FOUND:
+    "Nie znaleziono tego adresu. Sprawdź pisownię lub podaj współrzędne ręcznie.",
+  GEOCODER_UNAVAILABLE:
+    "Wyszukiwarka adresów nie odpowiada. Podaj współrzędne ręcznie.",
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -42,8 +45,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
       .then((b) => b?.error?.code === "ACCOUNT_INACTIVE")
       .catch(() => false))
   if ((res.status === 401 || inactive) && token) {
-    // Token expired, invalid or its account deactivated: log out and retry
-    // the request without it.
     localStorage.removeItem("token")
     localStorage.removeItem("user")
     window.dispatchEvent(new Event("auth-change"))
@@ -54,7 +55,6 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const code: string | undefined = body?.error?.code
     let message =
       (code && ERROR_MESSAGES[code]) ?? "Coś poszło nie tak. Spróbuj ponownie."
-    // Validation errors carry per-field explanations (from the backend, in English).
     const details: { message: string }[] = body?.error?.details ?? []
     if (code === "VALIDATION_ERROR" && details.length > 0) {
       message += " " + details.map((d) => d.message).join(" ")
@@ -114,7 +114,6 @@ export type Venue = {
   can_edit: boolean
 }
 
-// Index = day_of_week from the backend (0 = Sunday).
 export const DAYS = ["Nd", "Pn", "Wt", "Śr", "Cz", "Pt", "Sb"]
 export const DAY_NAMES = [
   "Niedziela",
@@ -145,7 +144,6 @@ export const CATEGORIES: { key: keyof Scores; label: string }[] = [
   { key: "survival", label: "Przeżywalność" },
 ]
 
-// Polish plural form: plural(1, "lokal", "lokale", "lokali") -> "1 lokal"
 export function plural(n: number, one: string, few: string, many: string) {
   const mod10 = n % 10
   const mod100 = n % 100

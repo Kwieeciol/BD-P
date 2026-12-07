@@ -15,6 +15,7 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
+import { GeocodeButton } from "@/components/geocode-button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 
@@ -142,6 +143,18 @@ function AddVenueCard() {
                 />
               </Field>
             </div>
+            <GeocodeButton
+              onFound={(r, form) => {
+                setMessage(null)
+                ;(
+                  form.elements.namedItem("latitude") as HTMLInputElement
+                ).value = r.latitude
+                ;(
+                  form.elements.namedItem("longitude") as HTMLInputElement
+                ).value = r.longitude
+              }}
+              onError={(text) => setMessage({ ok: false, text })}
+            />
             <Feedback message={message} />
           </FieldGroup>
         </CardContent>

@@ -23,6 +23,7 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
+import { GeocodeButton } from "@/components/geocode-button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Spinner } from "@/components/ui/spinner"
@@ -78,7 +79,6 @@ export default function NewVenuePage() {
           longitude: Number(lng),
         }),
       })
-      // Next step for a new owner: opening hours and menu.
       router.push(`/venues/${venue.id}/edit`)
     } catch (err) {
       setError((err as Error).message)
@@ -168,23 +168,33 @@ export default function NewVenuePage() {
                 />
               </div>
               <FieldDescription>
-                Potrzebne do wyszukiwania lokali w pobliżu. Jeśli jesteś w
-                lokalu, użyj swojej lokalizacji.
+                Potrzebne do wyszukiwania lokali w pobliżu. Ustal je z adresu
+                albo, jeśli jesteś w lokalu, użyj swojej lokalizacji.
               </FieldDescription>
-              <Button
-                type="button"
-                variant="outline"
-                className="w-fit self-start"
-                onClick={locate}
-                disabled={locating}
-              >
-                {locating ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <LocateFixedIcon data-icon="inline-start" />
-                )}
-                Użyj mojej lokalizacji
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <GeocodeButton
+                  onFound={(r) => {
+                    setError(null)
+                    setLat(r.latitude)
+                    setLng(r.longitude)
+                  }}
+                  onError={setError}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="w-fit self-start"
+                  onClick={locate}
+                  disabled={locating}
+                >
+                  {locating ? (
+                    <Spinner data-icon="inline-start" />
+                  ) : (
+                    <LocateFixedIcon data-icon="inline-start" />
+                  )}
+                  Użyj mojej lokalizacji
+                </Button>
+              </div>
             </Field>
             {error && (
               <Alert variant="destructive">
@@ -198,7 +208,10 @@ export default function NewVenuePage() {
             {saving && <Spinner data-icon="inline-start" />}
             Dodaj lokal
           </Button>
-          <Link href="/profile" className={buttonVariants({ variant: "ghost" })}>
+          <Link
+            href="/profile"
+            className={buttonVariants({ variant: "ghost" })}
+          >
             Anuluj
           </Link>
         </CardFooter>
