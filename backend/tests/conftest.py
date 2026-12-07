@@ -33,7 +33,7 @@ from server import app  # noqa: E402
 from utils import get_conn  # noqa: E402
 from security import create_access_token, hash_password  # noqa: E402
 
-DEMO_MIGRATIONS = {'024_opole', '025_demo_reviews'}
+DEMO_MIGRATIONS = {'024_opole', '025_demo_reviews', '027_demo_accounts'}
 
 PASSWORD = 'secret-password'
 PASSWORD_HASH = hash_password(PASSWORD)

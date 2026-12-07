@@ -32,8 +32,13 @@ npm run build
 npm run start
 ```
 
-Do przeglądania gotowych rankingów można zalogować się na konto demo z backendu, np.
-`demo.ania@example.com` / `demo12345`.
+Konta demo z migracji backendu (hasło `demo12345`):
+
+| Rola | E-mail |
+| --- | --- |
+| administrator | `demo.admin@example.com` |
+| właściciel (Piastowski Döner, Opole) | `demo.wlasciciel@example.com` |
+| użytkownik | `demo.ania@example.com` |
 
 ## Role
 

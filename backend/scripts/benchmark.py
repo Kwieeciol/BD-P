@@ -33,7 +33,7 @@ from server import app  # noqa: E402
 from utils import get_conn  # noqa: E402
 
 RUNS = 20
-SKIPPED_MIGRATIONS = {'024_opole', '025_demo_reviews'}
+SKIPPED_MIGRATIONS = {'024_opole', '025_demo_reviews', '027_demo_accounts'}
 COUNTS_SQL = """
 SELECT
     (SELECT count(*) FROM users) AS users,
