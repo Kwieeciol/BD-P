@@ -137,6 +137,10 @@
         "POST /admin/venues": {
             "summary": "Add a venue"
         },
+        "PATCH /admin/venues/{venue_id}": {
+            "summary": "Deactivate or restore a venue",
+            "description": "`is_active: false` hides the venue from search, rankings and its own page (404). Reviews and data are kept, so `is_active: true` restores it fully."
+        },
         "POST /admin/venue-owners": {
             "summary": "Assign an owner to a venue",
             "description": "Adds the owner link and promotes the user to `owner` if needed, in one transaction."

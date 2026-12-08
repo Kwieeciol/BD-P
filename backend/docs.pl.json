@@ -137,6 +137,10 @@
         "POST /admin/venues": {
             "summary": "Dodaj lokal"
         },
+        "PATCH /admin/venues/{venue_id}": {
+            "summary": "Dezaktywuj lub przywr\u00f3\u0107 lokal",
+            "description": "`is_active: false` ukrywa lokal w wyszukiwarce, rankingach i na jego stronie (404). Opinie i dane zostaj\u0105, wi\u0119c `is_active: true` przywraca go w ca\u0142o\u015bci."
+        },
         "POST /admin/venue-owners": {
             "summary": "Przypisz w\u0142a\u015bciciela do lokalu",
             "description": "Dodaje powi\u0105zanie i w razie potrzeby nadaje u\u017cytkownikowi rol\u0119 `owner`, w jednej transakcji."

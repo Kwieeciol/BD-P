@@ -149,8 +149,9 @@ Trzy zakładki:
   zostawia ją widoczną.
 - **Użytkownicy** – wyszukiwanie po e-mailu lub nazwie, zmiana roli i
   dezaktywacja/aktywacja konta. Swojego konta administrator nie może zmienić.
-- **Lokale** – dodanie lokalu oraz przypisanie właściciela (ID użytkownika i ID
-  lokalu).
+- **Lokale** – dodanie lokalu, przypisanie właściciela (ID użytkownika i ID
+  lokalu) oraz dezaktywacja/przywrócenie lokalu po ID. Dezaktywowany lokal znika z
+  wyszukiwarki, rankingów i swojej strony, ale jego opinie zostają.
 
 ## Walidacja i komunikaty
 

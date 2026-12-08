@@ -272,11 +272,87 @@ function OwnersCard() {
   )
 }
 
+function VenueStatusCard() {
+  const [message, setMessage] = React.useState<Message>(null)
+
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const formEl = e.currentTarget
+    const isActive =
+      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
+      "activate"
+    const id = Number(new FormData(formEl).get("status_venue_id"))
+    try {
+      const venue = await api<{ id: number; name: string }>(
+        `/admin/venues/${id}`,
+        { method: "PATCH", body: JSON.stringify({ is_active: isActive }) }
+      )
+      formEl.reset()
+      setMessage({
+        ok: true,
+        text: isActive ? (
+          <>
+            Przywrócono lokal{" "}
+            <Link href={`/venues/${venue.id}`} className="underline">
+              {venue.name}
+            </Link>
+            .
+          </>
+        ) : (
+          `Dezaktywowano lokal ${venue.name} (ID ${venue.id}).`
+        ),
+      })
+    } catch (err) {
+      setMessage({ ok: false, text: (err as Error).message })
+    }
+  }
+
+  return (
+    <Card>
+      <form onSubmit={submit} className="contents">
+        <CardHeader>
+          <CardTitle>Dezaktywuj lokal</CardTitle>
+          <CardDescription>
+            Lokal znika z wyszukiwarki, rankingów i swojej strony. Opinie
+            zostają, więc można go później przywrócić.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor="status_venue_id">ID lokalu</FieldLabel>
+              <Input
+                id="status_venue_id"
+                name="status_venue_id"
+                type="number"
+                min={1}
+                required
+              />
+            </Field>
+            <Feedback message={message} />
+          </FieldGroup>
+        </CardContent>
+        <CardFooter className="gap-2">
+          <Button type="submit" value="deactivate" variant="destructive">
+            Dezaktywuj
+          </Button>
+          <Button type="submit" value="activate" variant="outline">
+            Przywróć
+          </Button>
+        </CardFooter>
+      </form>
+    </Card>
+  )
+}
+
 export function VenuesTab() {
   return (
     <div className="grid items-start gap-4 md:grid-cols-2">
       <AddVenueCard />
-      <OwnersCard />
+      <div className="grid gap-4">
+        <OwnersCard />
+        <VenueStatusCard />
+      </div>
     </div>
   )
 }

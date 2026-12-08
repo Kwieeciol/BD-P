@@ -36,6 +36,7 @@ async def reported(db, make_user, make_review, venue_id):
         ('GET', '/admin/users'),
         ('PATCH', '/admin/users/1'),
         ('POST', '/admin/venues'),
+        ('PATCH', '/admin/venues/1'),
         ('POST', '/admin/venue-owners'),
         ('DELETE', '/admin/venue-owners/1'),
     ],
@@ -388,6 +389,47 @@ async def test_add_venue_validation(client, admin, override, field):
 
     error = assert_error(r, 422, 'VALIDATION_ERROR')
     assert error['details'][0]['field'] == field
+
+
+async def test_deactivate_and_reactivate_venue(client, admin, venue_id):
+    venue = await venue_id('Złoty Rożen')
+    url = f'/admin/venues/{venue}'
+
+    r = await client.patch(url, headers=admin['headers'], json={'is_active': False})
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['id'] == venue
+    assert body['name'] == 'Złoty Rożen'
+    assert body['city']['name'] == 'Wrocław'
+    assert body['is_active'] is False
+    assert_error(await client.get(f'/venues/{venue}'), 404, 'NOT_FOUND')
+
+    r = await client.patch(url, headers=admin['headers'], json={'is_active': True})
+
+    assert r.json()['is_active'] is True
+    assert (await client.get(f'/venues/{venue}')).status_code == 200
+
+
+async def test_set_venue_active_not_found(client, admin):
+    r = await client.patch(
+        '/admin/venues/99999', headers=admin['headers'], json={'is_active': False}
+    )
+
+    assert_error(r, 404, 'NOT_FOUND')
+
+
+@pytest.mark.parametrize(
+    'payload',
+    [{}, {'is_active': None}, {'is_active': False, 'name': 'X'}],
+)
+async def test_set_venue_active_validation(client, admin, venue_id, payload):
+    venue = await venue_id('Złoty Rożen')
+    r = await client.patch(
+        f'/admin/venues/{venue}', headers=admin['headers'], json=payload
+    )
+
+    assert_error(r, 422, 'VALIDATION_ERROR')
 
 
 async def test_add_venue_owner_promotes_user(client, admin, user, venue_id):

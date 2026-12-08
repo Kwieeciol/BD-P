@@ -406,6 +406,46 @@ async def add_venue(
     return json.loads(result['data'])
 
 
+class AdminVenuePatch(BaseModel):
+    model_config = {'extra': 'forbid'}
+
+    is_active: bool
+
+
+class AdminVenueStatusOut(BaseModel):
+    id: int
+    name: str
+    city: _City
+    is_active: bool
+    updated_at: datetime
+
+
+@router.patch(
+    '/venues/{venue_id}',
+    response_model=AdminVenueStatusOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        404: ERROR_RESPONSES[404],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def set_venue_active(
+    payload: AdminVenuePatch,
+    venue_id: Annotated[int, Path(ge=1)],
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(require_admin),
+):
+    data = await conn.fetchval(
+        'SELECT admin_set_venue_active($1::int, $2::boolean);',
+        venue_id,
+        payload.is_active,
+    )
+    if data is None:
+        raise ApiError(404, 'NOT_FOUND', f'Venue {venue_id} not found.')
+    return json.loads(data)
+
+
 class VenueOwnerCreate(BaseModel):
     model_config = {'extra': 'forbid'}
 
