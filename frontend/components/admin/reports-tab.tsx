@@ -82,7 +82,7 @@ export function ReportsTab() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-4">
-        <p className="text-sm text-muted-foreground">
+        <p className="text-muted-foreground">
           Zaakceptowanie zgłoszenia ukrywa opinię.
         </p>
         <NativeSelect
@@ -112,7 +112,7 @@ export function ReportsTab() {
           </EmptyHeader>
         </Empty>
       ) : (
-        <Table>
+        <Table className="text-base">
           <TableHeader>
             <TableRow>
               <TableHead>Opinia</TableHead>
@@ -124,21 +124,21 @@ export function ReportsTab() {
           <TableBody>
             {reports.map((r) => (
               <TableRow key={r.id}>
-                <TableCell className="max-w-64 whitespace-normal">
+                <TableCell className="max-w-md whitespace-normal">
                   <Link
                     href={`/venues/${r.review.venue.id}`}
                     className="font-medium hover:underline"
                   >
                     {r.review.venue.name}
                   </Link>
-                  <div className="text-xs text-muted-foreground">
+                  <div className="mt-1 text-sm text-muted-foreground">
                     {r.review.author.display_name}:{" "}
                     {r.review.comment ?? "(bez komentarza)"}
                   </div>
                 </TableCell>
-                <TableCell className="max-w-48 whitespace-normal">
+                <TableCell className="max-w-xs whitespace-normal">
                   {r.reason}
-                  <div className="text-xs text-muted-foreground">
+                  <div className="mt-1 text-sm text-muted-foreground">
                     Zgłosił(a): {r.reporter.display_name}
                     {r.report_count_for_review > 0 &&
                       ` · oczekujące zgłoszenia tej opinii: ${r.report_count_for_review}`}

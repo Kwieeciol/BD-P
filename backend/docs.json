@@ -134,6 +134,10 @@
             "summary": "Change a user's role or status",
             "description": "Change `role` or deactivate/reactivate the account. Admins cannot change their own account."
         },
+        "GET /admin/venues": {
+            "summary": "List venues",
+            "description": "All venues, including deactivated ones. Filter by `q` (name or address) and `is_active`."
+        },
         "POST /admin/venues": {
             "summary": "Add a venue"
         },

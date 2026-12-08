@@ -18,6 +18,12 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { GeocodeButton } from "@/components/geocode-button"
 import { Input } from "@/components/ui/input"
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
+import {
+  UserPicker,
+  VenuePicker,
+  type PickerUser,
+  type PickerVenue,
+} from "@/components/admin/search-picker"
 
 type Message = { ok: boolean; text: React.ReactNode } | null
 
@@ -167,23 +173,22 @@ function AddVenueCard() {
 }
 
 function OwnersCard() {
+  const [user, setUser] = React.useState<PickerUser | null>(null)
+  const [venue, setVenue] = React.useState<PickerVenue | null>(null)
   const [links, setLinks] = React.useState<OwnerLink[]>([])
   const [message, setMessage] = React.useState<Message>(null)
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    const formEl = e.currentTarget
-    const form = new FormData(formEl)
+    if (!user || !venue) return
     try {
       const link = await api<OwnerLink>("/admin/venue-owners", {
         method: "POST",
-        body: JSON.stringify({
-          user_id: Number(form.get("user_id")),
-          venue_id: Number(form.get("venue_id")),
-        }),
+        body: JSON.stringify({ user_id: user.id, venue_id: venue.id }),
       })
       setLinks((prev) => [link, ...prev])
-      formEl.reset()
+      setUser(null)
+      setVenue(null)
       setMessage({
         ok: true,
         text: `${link.user.display_name} jest teraz właścicielem lokalu ${link.venue.name}.`,
@@ -208,35 +213,16 @@ function OwnersCard() {
       <form onSubmit={submit} className="contents">
         <CardHeader>
           <CardTitle>Przypisz właściciela</CardTitle>
-          <CardDescription>
-            ID użytkownika znajdziesz w zakładce Użytkownicy, ID lokalu w
-            adresie jego strony.
-          </CardDescription>
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            <div className="grid grid-cols-2 gap-4">
-              <Field>
-                <FieldLabel htmlFor="user_id">ID użytkownika</FieldLabel>
-                <Input
-                  id="user_id"
-                  name="user_id"
-                  type="number"
-                  min={1}
-                  required
-                />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor="venue_id">ID lokalu</FieldLabel>
-                <Input
-                  id="venue_id"
-                  name="venue_id"
-                  type="number"
-                  min={1}
-                  required
-                />
-              </Field>
-            </div>
+            <UserPicker id="owner_user" value={user} onChange={setUser} />
+            <VenuePicker
+              id="owner_venue"
+              onlyActive
+              value={venue}
+              onChange={setVenue}
+            />
             <Feedback message={message} />
             {links.length > 0 && (
               <div className="flex flex-col gap-2 text-sm">
@@ -252,6 +238,7 @@ function OwnersCard() {
                       {l.user.display_name} → {l.venue.name}
                     </span>
                     <Button
+                      type="button"
                       size="xs"
                       variant="destructive"
                       onClick={() => remove(l)}
@@ -265,7 +252,9 @@ function OwnersCard() {
           </FieldGroup>
         </CardContent>
         <CardFooter>
-          <Button type="submit">Przypisz</Button>
+          <Button type="submit" disabled={!user || !venue}>
+            Przypisz
+          </Button>
         </CardFooter>
       </form>
     </Card>
@@ -273,21 +262,18 @@ function OwnersCard() {
 }
 
 function VenueStatusCard() {
+  const [venue, setVenue] = React.useState<PickerVenue | null>(null)
   const [message, setMessage] = React.useState<Message>(null)
 
-  async function submit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const formEl = e.currentTarget
-    const isActive =
-      (e.nativeEvent as SubmitEvent).submitter?.getAttribute("value") ===
-      "activate"
-    const id = Number(new FormData(formEl).get("status_venue_id"))
+  async function toggle() {
+    if (!venue) return
+    const isActive = !venue.is_active
     try {
-      const venue = await api<{ id: number; name: string }>(
-        `/admin/venues/${id}`,
-        { method: "PATCH", body: JSON.stringify({ is_active: isActive }) }
-      )
-      formEl.reset()
+      await api(`/admin/venues/${venue.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ is_active: isActive }),
+      })
+      setVenue({ ...venue, is_active: isActive })
       setMessage({
         ok: true,
         text: isActive ? (
@@ -299,7 +285,7 @@ function VenueStatusCard() {
             .
           </>
         ) : (
-          `Dezaktywowano lokal ${venue.name} (ID ${venue.id}).`
+          `Dezaktywowano lokal ${venue.name}.`
         ),
       })
     } catch (err) {
@@ -309,38 +295,36 @@ function VenueStatusCard() {
 
   return (
     <Card>
-      <form onSubmit={submit} className="contents">
-        <CardHeader>
-          <CardTitle>Dezaktywuj lokal</CardTitle>
-          <CardDescription>
-            Lokal znika z wyszukiwarki, rankingów i swojej strony. Opinie
-            zostają, więc można go później przywrócić.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <Field>
-              <FieldLabel htmlFor="status_venue_id">ID lokalu</FieldLabel>
-              <Input
-                id="status_venue_id"
-                name="status_venue_id"
-                type="number"
-                min={1}
-                required
-              />
-            </Field>
-            <Feedback message={message} />
-          </FieldGroup>
-        </CardContent>
-        <CardFooter className="gap-2">
-          <Button type="submit" value="deactivate" variant="destructive">
-            Dezaktywuj
-          </Button>
-          <Button type="submit" value="activate" variant="outline">
-            Przywróć
-          </Button>
-        </CardFooter>
-      </form>
+      <CardHeader>
+        <CardTitle>Dezaktywuj lokal</CardTitle>
+        <CardDescription>
+          Lokal znika z wyszukiwarki, rankingów i swojej strony. Opinie zostają,
+          więc można go później przywrócić.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <FieldGroup>
+          <VenuePicker
+            id="status_venue"
+            value={venue}
+            onChange={(v) => {
+              setMessage(null)
+              setVenue(v)
+            }}
+          />
+          <Feedback message={message} />
+        </FieldGroup>
+      </CardContent>
+      <CardFooter>
+        <Button
+          type="button"
+          disabled={!venue}
+          variant={venue?.is_active === false ? "outline" : "destructive"}
+          onClick={toggle}
+        >
+          {venue?.is_active === false ? "Przywróć" : "Dezaktywuj"}
+        </Button>
+      </CardFooter>
     </Card>
   )
 }

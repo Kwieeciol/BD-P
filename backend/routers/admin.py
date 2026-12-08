@@ -406,6 +406,72 @@ async def add_venue(
     return json.loads(result['data'])
 
 
+class AdminVenueListItem(BaseModel):
+    id: int
+    name: str
+    address: str
+    city: _City
+    is_active: bool
+
+
+class AdminVenueListOut(PaginationResponse):
+    items: list[AdminVenueListItem]
+
+
+@router.get(
+    '/venues',
+    response_model=AdminVenueListOut,
+    responses={
+        401: ERROR_RESPONSES[401],
+        403: ERROR_RESPONSES[403],
+        422: ERROR_RESPONSES[422],
+    },
+)
+async def list_venues(
+    q: Annotated[
+        str | None,
+        Query(
+            min_length=1, max_length=100, description='Search through name or address'
+        ),
+    ] = None,
+    is_active: bool | None = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    conn: asyncpg.Connection = Depends(get_conn),
+    user: TokenUser = Depends(require_admin),
+):
+    query = dedent("""
+        WITH filtered AS (
+            SELECT v.id, v.name, v.address, v.is_active, c.id AS city_id, c.name AS city_name,
+                ROW_NUMBER() OVER (ORDER BY v.name, v.id) AS pos
+            FROM venues v
+            JOIN cities c ON c.id = v.city_id
+            WHERE ($1::text IS NULL
+                OR v.name ILIKE '%' || $1::text || '%'
+                OR v.address ILIKE '%' || $1::text || '%')
+            AND ($2::bool IS NULL OR v.is_active = $2::bool)
+        )
+        SELECT json_build_object(
+            'items', COALESCE((
+                SELECT json_agg(json_build_object(
+                    'id', f.id,
+                    'name', f.name,
+                    'address', f.address,
+                    'city', json_build_object('id', f.city_id, 'name', f.city_name),
+                    'is_active', f.is_active
+                ) ORDER BY f.pos)
+                FROM filtered f
+                WHERE f.pos > ($3::int - 1) * $4::int AND f.pos <= $3::int * $4::int
+            ), '[]'::json),
+            'page', $3::int,
+            'page_size', $4::int,
+            'total', (SELECT count(*) FROM filtered)
+        );
+    """)
+    data = await conn.fetchval(query, q, is_active, page, page_size)
+    return json.loads(data)
+
+
 class AdminVenuePatch(BaseModel):
     model_config = {'extra': 'forbid'}
 

@@ -134,6 +134,10 @@
             "summary": "Zmie\u0144 rol\u0119 lub status u\u017cytkownika",
             "description": "Zmiana `role` albo dezaktywacja i ponowna aktywacja konta. Administrator nie mo\u017ce zmieni\u0107 w\u0142asnego konta."
         },
+        "GET /admin/venues": {
+            "summary": "Lista lokali",
+            "description": "Wszystkie lokale, tak\u017ce dezaktywowane. Filtry: `q` (nazwa lub adres) i `is_active`."
+        },
         "POST /admin/venues": {
             "summary": "Dodaj lokal"
         },

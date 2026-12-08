@@ -35,6 +35,7 @@ async def reported(db, make_user, make_review, venue_id):
         ('PATCH', '/admin/reports/1'),
         ('GET', '/admin/users'),
         ('PATCH', '/admin/users/1'),
+        ('GET', '/admin/venues'),
         ('POST', '/admin/venues'),
         ('PATCH', '/admin/venues/1'),
         ('POST', '/admin/venue-owners'),
@@ -389,6 +390,64 @@ async def test_add_venue_validation(client, admin, override, field):
 
     error = assert_error(r, 422, 'VALIDATION_ERROR')
     assert error['details'][0]['field'] == field
+
+
+async def test_list_venues_search(client, admin, venue_id):
+    venue = await venue_id('Złoty Rożen')
+
+    r = await client.get(
+        '/admin/venues', headers=admin['headers'], params={'q': 'złoty'}
+    )
+
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body['total'] == 1
+    item = body['items'][0]
+    assert item['id'] == venue
+    assert item['city']['name'] == 'Wrocław'
+    assert item['is_active'] is True
+
+    by_address = await client.get(
+        '/admin/venues', headers=admin['headers'], params={'q': item['address']}
+    )
+    assert venue in [v['id'] for v in by_address.json()['items']]
+
+
+async def test_list_venues_includes_inactive(client, admin, venue_id):
+    venue = await venue_id('Złoty Rożen')
+    await client.patch(
+        f'/admin/venues/{venue}', headers=admin['headers'], json={'is_active': False}
+    )
+
+    inactive = await client.get(
+        '/admin/venues', headers=admin['headers'], params={'is_active': 'false'}
+    )
+    active = await client.get(
+        '/admin/venues', headers=admin['headers'], params={'is_active': 'true'}
+    )
+
+    assert [v['id'] for v in inactive.json()['items']] == [venue]
+    assert venue not in [v['id'] for v in active.json()['items']]
+
+
+async def test_list_venues_pagination(client, admin):
+    r = await client.get(
+        '/admin/venues', headers=admin['headers'], params={'page_size': 2, 'page': 2}
+    )
+
+    body = r.json()
+    assert body['page'] == 2
+    assert len(body['items']) <= 2
+    assert body['total'] >= 3
+
+
+@pytest.mark.parametrize(
+    'params', [{'q': ''}, {'page': 0}, {'page_size': 101}, {'is_active': 'x'}]
+)
+async def test_list_venues_validation(client, admin, params):
+    r = await client.get('/admin/venues', headers=admin['headers'], params=params)
+
+    assert_error(r, 422, 'VALIDATION_ERROR')
 
 
 async def test_deactivate_and_reactivate_venue(client, admin, venue_id):
