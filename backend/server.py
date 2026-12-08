@@ -12,7 +12,8 @@ from dotenv import load_dotenv
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Query, Depends
 from utils import get_conn, PaginationResponse
-from scalar_fastapi import get_scalar_api_reference
+from fastapi.openapi.utils import get_openapi
+from scalar_fastapi import get_scalar_api_reference, OpenAPISource
 from errors import register_error_handlers, ERROR_RESPONSES
 
 load_dotenv()
@@ -27,34 +28,54 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-docs_path = Path(__file__).parent / 'docs.json'
-with open(docs_path, encoding='utf-8') as f:
-    api_docs = json.load(f)
-endpoint_docs = api_docs.pop('endpoints', {})
+def load_docs(name: str) -> dict[str, Any]:
+    with open(Path(__file__).parent / name, encoding='utf-8') as f:
+        return json.load(f)
 
-app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, **api_docs)  # type: ignore[arg-type]
+
+DOCS = {'pl': load_docs('docs.pl.json'), 'en': load_docs('docs.json')}
+DOCS_SOURCES = [
+    OpenAPISource(title='Polski', slug='pl', url='/openapi.json', default=True),
+    OpenAPISource(title='English', slug='en', url='/openapi.en.json'),
+]
+api_info = {k: v for k, v in DOCS['pl'].items() if k != 'endpoints'}
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, **api_info)  # type: ignore[arg-type]
 for router in routers:
     app.include_router(router)
 register_error_handlers(app)
 
-_default_openapi = app.openapi
+_schemas: dict[str, dict[str, Any]] = {}
 
 
-def openapi_with_endpoint_docs() -> dict[str, Any]:
-    if app.openapi_schema:
-        return app.openapi_schema
+def openapi_schema(lang: str = 'pl') -> dict[str, Any]:
+    if lang in _schemas:
+        return _schemas[lang]
 
-    schema = _default_openapi()
-    for key, docs in endpoint_docs.items():
+    docs = DOCS[lang]
+    schema = get_openapi(
+        title=docs['title'],
+        version=docs['version'],
+        summary=docs['summary'],
+        description=docs['description'],
+        tags=docs['openapi_tags'],
+        routes=app.routes,
+    )
+    for key, endpoint_docs in docs['endpoints'].items():
         method, path = key.split(' ', 1)
         operation = schema['paths'].get(path, {}).get(method.lower())
-        if operation is None:
-            continue
-        operation.update(docs)
+        if operation is not None:
+            operation.update(endpoint_docs)
+    _schemas[lang] = schema
     return schema
 
 
-app.openapi = openapi_with_endpoint_docs  # type: ignore[method-assign]
+app.openapi = openapi_schema  # type: ignore[method-assign]
+
+
+@app.get('/openapi.en.json', include_in_schema=False)
+async def openapi_en():
+    return openapi_schema('en')
 
 
 class _City(BaseModel):
@@ -103,5 +124,5 @@ async def get_cities(
 @app.get('/docs', include_in_schema=False)
 async def scalar_html():
     return get_scalar_api_reference(
-        openapi_url=app.openapi_url, title=app.title, hide_models=True
+        sources=DOCS_SOURCES, title=app.title, hide_models=True
     )

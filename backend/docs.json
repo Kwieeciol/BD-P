@@ -25,6 +25,10 @@
             "description": "Deleting and reporting reviews."
         },
         {
+            "name": "geocode",
+            "description": "Coordinates from an address (OpenStreetMap)."
+        },
+        {
             "name": "admin",
             "description": "Moderation and account management (admin only)."
         }
@@ -137,7 +141,7 @@
             "summary": "Assign an owner to a venue",
             "description": "Adds the owner link and promotes the user to `owner` if needed, in one transaction."
         },
-        "DELETE /admin/venue-owners/{id}": {
+        "DELETE /admin/venue-owners/{link_id}": {
             "summary": "Remove an owner from a venue",
             "description": "If it was the user's last venue, their role goes back to `user`."
         }

@@ -4,7 +4,8 @@ API aplikacji Kebab Index.
 
 - Python 3.13, FastAPI, asyncpg
 - PostgreSQL, migracje w [yoyo-migrations](https://ollycope.com/software/yoyo/latest/)
-- dokumentacja API: OpenAPI + [Scalar](https://scalar.com) pod `/docs`
+- dokumentacja API: OpenAPI + [Scalar](https://scalar.com) pod `/docs`, po polsku (domyślnie)
+  i po angielsku (`docs.pl.json`, `docs.json`)
 - testy: pytest + httpx
 
 ## Uruchomienie

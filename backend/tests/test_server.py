@@ -1,6 +1,7 @@
+import pytest
 from fastapi.testclient import TestClient
 
-from server import app
+from server import DOCS, app
 from tests.helpers import assert_error
 
 
@@ -13,21 +14,51 @@ def test_lifespan_creates_pool_and_serves_requests(database):
     assert r.json()['total'] == 6
 
 
-def test_docs_page():
+def test_docs_page_offers_both_languages():
     with TestClient(app) as c:
         r = c.get('/docs')
 
     assert r.status_code == 200
     assert 'text/html' in r.headers['content-type']
+    assert '/openapi.json' in r.text
+    assert '/openapi.en.json' in r.text
 
 
 def test_openapi_includes_endpoint_docs():
-    app.openapi_schema = None
     schema = app.openapi()
 
     register = schema['paths']['/auth/register']['post']
-    assert register['summary']
+    assert register['summary'] == 'Załóż konto'
     assert app.openapi() is schema
+
+
+def test_openapi_in_english():
+    with TestClient(app) as c:
+        r = c.get('/openapi.en.json')
+
+    register = r.json()['paths']['/auth/register']['post']
+    assert register['summary'] == 'Register a new account'
+
+
+@pytest.mark.parametrize('lang', DOCS)
+def test_docs_cover_every_endpoint(lang):
+    routes = {
+        f'{method.upper()} {path}'
+        for path, operations in app.openapi()['paths'].items()
+        for method in operations
+    }
+
+    assert set(DOCS[lang]['endpoints']) == routes
+
+
+def test_docs_translations_match():
+    pl, en = DOCS['pl'], DOCS['en']
+
+    assert [t['name'] for t in pl['openapi_tags']] == [
+        t['name'] for t in en['openapi_tags']
+    ]
+    for key, docs in pl['endpoints'].items():
+        assert docs.keys() == en['endpoints'][key].keys(), key
 
 
 async def test_cities(client):

@@ -16,7 +16,7 @@ from security import TokenUser, get_current_user
 router = APIRouter(prefix='/geocode', tags=['geocode'])
 
 NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search'
-USER_AGENT = 'KebabIndex/1.0 (student project)'
+USER_AGENT = 'KebabIndex/1.0'
 
 STREET_PREFIX = re.compile(r'^(ul\.|ulica)\s*', re.IGNORECASE)
 

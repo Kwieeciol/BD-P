@@ -1,0 +1,149 @@
+{
+    "title": "Kebab Index API",
+    "summary": "Wielokryterialne oceny i rankingi lokali z kebabem.",
+    "version": "1.0.0",
+    "description": "**Kebab Index** ocenia lokale z kebabem w pi\u0119ciu kategoriach (sos, mi\u0119so, porcja,\nczysto\u015b\u0107 i \u201eprze\u017cywalno\u015b\u0107\u201d, czyli samopoczucie nast\u0119pnego dnia) i zamienia oceny\nna jeden **wynik 0\u2013100** oraz rankingi miast.\n\n## Uwierzytelnianie\n\n1. Zarejestruj si\u0119 przez `POST /auth/register` albo zaloguj przez `POST /auth/login`.\n2. Skopiuj `access_token` z odpowiedzi.\n3. Kliknij **Authorize** (w prawym g\u00f3rnym rogu) i wklej token. Jest wa\u017cny 60 minut.\n\n| Rola | Mo\u017ce |\n| --- | --- |\n| go\u015b\u0107 | przegl\u0105da\u0107 lokale, rankingi, opinie |\n| u\u017cytkownik | + pisa\u0107 i usuwa\u0107 swoje opinie, zg\u0142asza\u0107 opinie, edytowa\u0107 sw\u00f3j profil, doda\u0107 w\u0142asny lokal |\n| w\u0142a\u015bciciel | + edytowa\u0107 godziny otwarcia i menu **swoich** lokali |\n| administrator | + rozpatrywa\u0107 zg\u0142oszenia, zarz\u0105dza\u0107 u\u017cytkownikami, lokalami i w\u0142a\u015bcicielami |\n\n## Konwencje\n\n- **Kebab Index**: `(\u015brednia ocen \u2212 1) / 4 \u00d7 100`, pokazywany tylko dla lokali z\n  **co najmniej 5 opiniami**. Pozosta\u0142e maj\u0105 `has_enough_reviews: false`.\n- **Stronicowanie**: `page` (od 1) i `page_size` (maks. 100). Listy zwracaj\u0105\n  `items`, `page`, `page_size` i `total`.\n- **B\u0142\u0119dy** maj\u0105 zawsze ten sam kszta\u0142t:\n  `{\"error\": {\"code\": \"...\", \"message\": \"...\", \"details\": [{\"field\": \"...\", \"message\": \"...\"}]}}`.\n  Komunikaty `message` s\u0105 po angielsku; do t\u0142umaczenia s\u0142u\u017cy `code`.\n- **Nic nie jest fizycznie usuwane**: `DELETE` ustawia `is_active = false`.\n- Godziny otwarcia s\u0105 w czasie polskim; `day_of_week` to `0` = niedziela \u2026 `6` = sobota.\n",
+    "openapi_tags": [
+        {
+            "name": "auth",
+            "description": "Rejestracja i logowanie (JWT)."
+        },
+        {
+            "name": "users",
+            "description": "Konto, profil i lokale zalogowanego u\u017cytkownika."
+        },
+        {
+            "name": "venues",
+            "description": "Lokale, godziny otwarcia, menu i wyszukiwanie otwartych w pobli\u017cu."
+        },
+        {
+            "name": "rankings",
+            "description": "Ranking miasta i rankingi w kategoriach."
+        },
+        {
+            "name": "reviews",
+            "description": "Usuwanie i zg\u0142aszanie opinii."
+        },
+        {
+            "name": "geocode",
+            "description": "Wsp\u00f3\u0142rz\u0119dne z adresu (OpenStreetMap)."
+        },
+        {
+            "name": "admin",
+            "description": "Moderacja i zarz\u0105dzanie kontami (tylko administrator)."
+        }
+    ],
+    "endpoints": {
+        "POST /auth/register": {
+            "summary": "Za\u0142\u00f3\u017c konto",
+            "description": "Tworzy u\u017cytkownika z rol\u0105 `user` i pusty profil w jednej transakcji.\n\n- E-mail jest zapisywany ma\u0142ymi literami.\n- Has\u0142o jest hashowane algorytmem Argon2id.\n- Zwraca **409** `EMAIL_TAKEN` lub `DISPLAY_NAME_TAKEN`, gdy warto\u015b\u0107 jest ju\u017c zaj\u0119ta."
+        },
+        "POST /auth/login": {
+            "summary": "Zaloguj si\u0119 i pobierz token",
+            "description": "Zwraca JWT wa\u017cny 60 minut. Wklej `access_token` w **Authorize**.\n\nNieznany e-mail i z\u0142e has\u0142o daj\u0105 ten sam b\u0142\u0105d **401** `INVALID_CREDENTIALS`, wi\u0119c API nie zdradza, kt\u00f3re adresy s\u0105 zarejestrowane. Konto dezaktywowane dostaje **403** `ACCOUNT_INACTIVE`."
+        },
+        "GET /users/me": {
+            "summary": "Moje konto",
+            "description": "Konto, profil, liczba aktywnych opinii i zdobyte odznaki, pobrane jednym zapytaniem SQL."
+        },
+        "PATCH /users/me/profile": {
+            "summary": "Edytuj m\u00f3j profil",
+            "description": "Wy\u015blij tylko pola do zmiany; `null` czy\u015bci pole.\n\nTworzy profil, je\u015bli jeszcze nie istnieje (upsert). `home_city_id` musi wskazywa\u0107 aktywne miasto."
+        },
+        "GET /users/me/venues": {
+            "summary": "Moje lokale",
+            "description": "Lokale przypisane do zalogowanego w\u0142a\u015bciciela, z Kebab Index i liczb\u0105 opinii."
+        },
+        "GET /cities": {
+            "summary": "Lista miast",
+            "description": "Stronicowana lista miast posortowana po nazwie.\n\n- `q` szuka po nazwie (bez rozr\u00f3\u017cniania wielko\u015bci liter).\n- `has_venues=true` (domy\u015blnie) zwraca tylko miasta z co najmniej jednym aktywnym lokalem."
+        },
+        "GET /venues": {
+            "summary": "Szukaj lokali",
+            "description": "Lokale w mie\u015bcie, opcjonalnie filtrowane po nazwie przez `q`. `kebab_index` jest pokazywany tylko dla lokali z co najmniej 5 opiniami."
+        },
+        "GET /venues/open-now": {
+            "summary": "Otwarte lokale w pobli\u017cu",
+            "description": "Lokale **otwarte w danej chwili** w promieniu `radius_km` od `lat`/`lng`.\n\n- Obs\u0142uguje godziny po p\u00f3\u0142nocy: w niedziel\u0119 o 01:30 wida\u0107 lokal otwarty w sobot\u0119 do 04:00.\n- `at` sprawdza inn\u0105 chwil\u0119; bez strefy czasowej to czas polski.\n- Odleg\u0142o\u015b\u0107 liczy wz\u00f3r haversine (funkcja bazy `distance_m`).\n- `sort=score` stawia na pocz\u0105tku najlepiej oceniane lokale."
+        },
+        "GET /venues/{venue_id}": {
+            "summary": "Szczeg\u00f3\u0142y lokalu",
+            "description": "Wszystko, czego potrzebuje strona lokalu, w jednym wywo\u0142aniu: Kebab Index, \u015brednie w kategoriach, czy jest teraz otwarty, godziny w tygodniu i menu.\n\n`can_edit` jest `true` dla w\u0142a\u015bciciela tego lokalu albo administratora; token jest opcjonalny."
+        },
+        "POST /venues": {
+            "summary": "Dodaj w\u0142asny lokal",
+            "description": "Ka\u017cdy zalogowany u\u017cytkownik mo\u017ce doda\u0107 sw\u00f3j lokal i w tej samej transakcji zostaje jego w\u0142a\u015bcicielem (funkcje `admin_add_venue` i `admin_add_venue_owner`). Zwyk\u0142y u\u017cytkownik dostaje rol\u0119 `owner`; administrator zachowuje swoj\u0105.\n\n- `city_id` musi by\u0107 istniej\u0105cym miastem (inaczej **422** i nic nie jest zapisywane).\n- Nazwa 2\u2013150 i adres 3\u2013255 znak\u00f3w, bez spacji na ko\u0144cach.\n- `latitude` \u221290\u202690 i `longitude` \u2212180\u2026180, maks. 6 miejsc po przecinku.\n\nNowy lokal nie ma jeszcze godzin otwarcia, wi\u0119c nie pojawia si\u0119 w wyszukiwaniu otwartych lokali, dop\u00f3ki w\u0142a\u015bciciel ich nie ustawi."
+        },
+        "GET /geocode": {
+            "summary": "Wsp\u00f3\u0142rz\u0119dne z adresu",
+            "description": "Szuka adresu `address` w mie\u015bcie `city_id` w OpenStreetMap Nominatim i zwraca `latitude` i `longitude` (6 miejsc po przecinku) oraz pe\u0142ny znaleziony adres. Tylko dla zalogowanych.\n\n- Pocz\u0105tkowe `ul.` jest usuwane, bo Nominatim nic z nim nie znajduje.\n- Do Nominatim idzie najwy\u017cej jedno zapytanie na sekund\u0119, zgodnie z jego zasadami.\n- **404** `ADDRESS_NOT_FOUND`, gdy nic nie pasuje, **422** dla nieznanego miasta, **503** `GEOCODER_UNAVAILABLE`, gdy Nominatim nie odpowiada."
+        },
+        "GET /rankings": {
+            "summary": "Ranking miasta",
+            "description": "Lokale miasta uszeregowane wed\u0142ug Kebab Index (widok `v_city_ranking`).\n\n- Lokale z mniej ni\u017c 5 opiniami dziel\u0105 ostatnie miejsce i maj\u0105 `has_enough_reviews: false`.\n- R\u00f3wne wyniki dziel\u0105 miejsce (1, 2, 2, 4).\n- `include_unranked=false` ukrywa lokale z za ma\u0142\u0105 liczb\u0105 opinii."
+        },
+        "GET /rankings/categories/{category}": {
+            "summary": "Ranking w jednej kategorii",
+            "description": "Lokale uszeregowane wed\u0142ug \u015bredniej w jednej kategorii: `sauce`, `meat`, `portion`, `cleanliness` lub `survival` (widok `v_category_ranking`). Uwzgl\u0119dnia tylko lokale z co najmniej 5 ocenami w tej kategorii."
+        },
+        "GET /venues/{venue_id}/reviews": {
+            "summary": "Opinie o lokalu",
+            "description": "Widoczne opinie z pi\u0119cioma ocenami i ich \u015bredni\u0105.\n\n`sort`: `newest` (domy\u015blnie), `highest` lub `lowest`."
+        },
+        "POST /venues/{venue_id}/reviews": {
+            "summary": "Dodaj opini\u0119",
+            "description": "Zapisuje opini\u0119 i jej pi\u0119\u0107 ocen procedur\u0105 `sp_add_review` w jednej transakcji, a potem przyznaje nowe odznaki.\n\n- Ka\u017cda ocena to liczba ca\u0142kowita od 1 do 5.\n- Jedna opinia na u\u017cytkownika i lokal: druga daje **409** `REVIEW_EXISTS`.\n- W\u0142a\u015bciciel nie mo\u017ce oceni\u0107 swojego lokalu (**403**).\n\nOdpowied\u017a zawiera zaktualizowany wynik lokalu i `reviews_missing`, dop\u00f3ki lokal nie wejdzie do rankingu."
+        },
+        "DELETE /reviews/{review_id}": {
+            "summary": "Usu\u0144 moj\u0105 opini\u0119",
+            "description": "Mi\u0119kkie usuni\u0119cie funkcj\u0105 `delete_review`: opinia i jej oceny dostaj\u0105 `is_active = false` i od razu przestaj\u0105 liczy\u0107 si\u0119 w rankingach. Dozwolone dla autora i administrator\u00f3w."
+        },
+        "POST /reviews/{review_id}/reports": {
+            "summary": "Zg\u0142o\u015b opini\u0119",
+            "description": "Oznacza widoczn\u0105 opini\u0119 do moderacji. Nie mo\u017cna zg\u0142osi\u0107 w\u0142asnej opinii (**403**), a ka\u017cdy u\u017cytkownik mo\u017ce zg\u0142osi\u0107 dan\u0105 opini\u0119 tylko raz (**409** `REPORT_EXISTS`)."
+        },
+        "PUT /venues/{venue_id}/opening-hours": {
+            "summary": "Ustaw godziny otwarcia w tygodniu",
+            "description": "Zast\u0119puje ca\u0142y tydzie\u0144 funkcj\u0105 `set_opening_hours`. Dni pomini\u0119te na li\u015bcie staj\u0105 si\u0119 zamkni\u0119te; pusta lista zamyka lokal na ca\u0142y tydzie\u0144.\n\n- `close_time` wcze\u015bniejsze ni\u017c `open_time` oznacza zamkni\u0119cie po p\u00f3\u0142nocy.\n- Dzie\u0144 ko\u0144cz\u0105cy si\u0119 po p\u00f3\u0142nocy nie mo\u017ce nachodzi\u0107 na otwarcie nast\u0119pnego dnia.\n- Dozwolone dla w\u0142a\u015bcicieli tego lokalu i administrator\u00f3w."
+        },
+        "POST /venues/{venue_id}/menu-items": {
+            "summary": "Dodaj pozycj\u0119 menu",
+            "description": "Cena musi by\u0107 wi\u0119ksza od 0, z maks. 2 miejscami po przecinku (maks. 9999.99). Dozwolone dla w\u0142a\u015bcicieli tego lokalu i administrator\u00f3w."
+        },
+        "PATCH /venues/{venue_id}/menu-items/{item_id}": {
+            "summary": "Edytuj pozycj\u0119 menu",
+            "description": "Wy\u015blij `name`, `price` albo oba. Pozycja musi nale\u017ce\u0107 do tego lokalu, inaczej **404**."
+        },
+        "DELETE /venues/{venue_id}/menu-items/{item_id}": {
+            "summary": "Usu\u0144 pozycj\u0119 menu",
+            "description": "Mi\u0119kkie usuni\u0119cie: pozycja znika ze strony lokalu, ale zostaje w bazie."
+        },
+        "GET /admin/reports": {
+            "summary": "Lista zg\u0142osze\u0144",
+            "description": "Zg\u0142oszenia do moderacji, od najstarszych. `status`: `pending` (domy\u015blnie), `accepted`, `rejected` lub `all`."
+        },
+        "PATCH /admin/reports/{report_id}": {
+            "summary": "Przyjmij lub odrzu\u0107 zg\u0142oszenie",
+            "description": "`accepted` ukrywa opini\u0119 i zamyka wszystkie jej oczekuj\u0105ce zg\u0142oszenia w jednej transakcji; `rejected` zamyka tylko to zg\u0142oszenie. Zg\u0142oszenie ju\u017c rozpatrzone daje **409**."
+        },
+        "GET /admin/users": {
+            "summary": "Lista u\u017cytkownik\u00f3w",
+            "description": "Filtrowanie po `q` (e-mail lub nazwa), `role` i `is_active`."
+        },
+        "PATCH /admin/users/{user_id}": {
+            "summary": "Zmie\u0144 rol\u0119 lub status u\u017cytkownika",
+            "description": "Zmiana `role` albo dezaktywacja i ponowna aktywacja konta. Administrator nie mo\u017ce zmieni\u0107 w\u0142asnego konta."
+        },
+        "POST /admin/venues": {
+            "summary": "Dodaj lokal"
+        },
+        "POST /admin/venue-owners": {
+            "summary": "Przypisz w\u0142a\u015bciciela do lokalu",
+            "description": "Dodaje powi\u0105zanie i w razie potrzeby nadaje u\u017cytkownikowi rol\u0119 `owner`, w jednej transakcji."
+        },
+        "DELETE /admin/venue-owners/{link_id}": {
+            "summary": "Odepnij w\u0142a\u015bciciela od lokalu",
+            "description": "Je\u015bli by\u0142 to ostatni lokal u\u017cytkownika, jego rola wraca do `user`."
+        }
+    }
+}
